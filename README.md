@@ -29,6 +29,16 @@ xcodebuild -project JaguarsHub.xcodeproj -scheme JaguarsHub -configuration Relea
 
 The app ends up at `build/Build/Products/Release/Jaguars Hub.app`.
 
+## Releasing an update
+
+Every update ships the same version to this Mac and to GitHub:
+
+```bash
+scripts/release.sh 3.1.0 "What changed in this version"
+```
+
+It bumps the version, builds one universal app, installs it in /Applications, commits, tags `v3.1.0`, pushes and publishes the GitHub release with the zip. `scripts/release.sh --install-only` puts the latest GitHub release on this Mac.
+
 ## Project layout
 
 | Folder | What's in it |
