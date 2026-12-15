@@ -370,55 +370,17 @@ struct StatsView: View {
         let ls = lines
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                summary
-                if games.isEmpty {
-                    HStack(spacing: 12) {
-                        Image(systemName: "info.circle").foregroundStyle(Color.jagCyan)
-                        Text(kind == "Scrimmage"
-                             ? "No scrimmage box scores yet. Scrimmage stats stay separate from tournament stats."
-                             : "No \(kind == "All" ? "" : "tournament ")box scores yet. The roster is ready below; numbers fill in as you finish box scores in Games & Box Scores.")
-                            .font(.jagBody(13)).foregroundStyle(Color.jagMute)
-                        Spacer()
-                        Button { nav.section = .games } label: { Label("Games & Box Scores", systemImage: "sportscourt") }
-                            .buttonStyle(.jag(.jagCyan, prominent: false, compact: true))
-                    }
-                    .jagCard(padding: 14, radius: 16)
-                }
+                if games.isEmpty { noGamesCard }
+                leaders(ls)
                 if ls.isEmpty {
                     EmptyState(icon: "chart.bar.xaxis", title: "No stats yet", message: "High school box scores will show here.").frame(height: 300)
                 } else {
-                    if !games.isEmpty {
-                        HStack(alignment: .top, spacing: 14) {
-                            leader("Points", ls, \.ppg); leader("Rebounds", ls, \.rpg); leader("Assists", ls, \.apg); leader("Steals", ls, \.spg)
-                        }
-                    }
-                    Card(title: "\(kind == "All" ? "All games" : kind + " stats") · per game", icon: "tablecells") {
-                        Grid(alignment: .trailing, horizontalSpacing: 14, verticalSpacing: 8) {
-                            GridRow {
-                                Text("Player").gridColumnAlignment(.leading)
-                                Text("GP"); sortHeader("PPG", \.ppg); sortHeader("RPG", \.rpg); sortHeader("APG", \.apg)
-                                sortHeader("SPG", \.spg); sortHeader("BPG", \.bpg); Text("FG%"); Text("3P%"); Text("FT%")
-                            }.font(.jagBody(11.5, weight: .bold)).foregroundStyle(Color.jagMute)
-                            Divider()
-                            ForEach(ls) { l in
-                                GridRow {
-                                    HStack(spacing: 8) {
-                                        Text(hub.docs["players/" + l.id]?["num"]?.str.isEmpty == false ? "#" + (hub.docs["players/" + l.id]?["num"]?.str ?? "") : "")
-                                            .font(.jagNumber(13)).foregroundStyle(Color.jagMute).frame(width: 28, alignment: .leading)
-                                        Text(l.name).lineLimit(1).foregroundStyle(l.gp == 0 ? Color.jagMute : Color.jagInk)
-                                    }
-                                    Text("\(l.gp)")
-                                    Text(String(format: "%.1f", l.ppg)).bold().foregroundStyle(Color.jagPink)
-                                    Text(String(format: "%.1f", l.rpg)); Text(String(format: "%.1f", l.apg))
-                                    Text(String(format: "%.1f", l.spg)); Text(String(format: "%.1f", l.bpg))
-                                    Text(l.pct(l.fgm, l.fga)); Text(l.pct(l.tpm, l.tpa)); Text(l.pct(l.ftm, l.fta))
-                                }.monospacedDigit()
-                            }
-                        }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 420), spacing: 14)], spacing: 14) {
+                        ForEach(ls) { playerCard($0) }
                     }
                 }
             }
-            .padding(20)
+            .padding(24)
         }
         .jagPage("Season Stats", kind == "All" ? "All games" : kind + " games")
         .toolbar {
@@ -426,46 +388,111 @@ struct StatsView: View {
                 Picker("Game type", selection: $kind) { Text("Tournament").tag("Tournament"); Text("Scrimmage").tag("Scrimmage"); Text("All").tag("All") }
                     .pickerStyle(.segmented).fixedSize()
                 Picker("Played for", selection: $ctx) { Text("Jaguars").tag("Jaguars"); Text("High school").tag("High school"); Text("All").tag("All") }
+                Picker("Sort by", selection: sortKeyBinding) { ForEach(Self.sorts, id: \.0) { Text($0.0).tag($0.0) } }
             }
         }
     }
 
-    /// Record and scoring for the games in view, with tournament and scrimmage side by side.
-    var summary: some View {
-        func rec(_ gs: [Doc]) -> (String, String) {
-            let w = gs.filter { $0["us"].int > $0["them"].int }.count, l = gs.filter { $0["us"].int < $0["them"].int }.count
-            let pf = gs.isEmpty ? "—" : String(format: "%.1f", Double(gs.map { $0["us"].int }.reduce(0, +)) / Double(gs.count))
-            return ("\(w)-\(l)", pf)
+    static var sorts: [(String, KeyPath<Line, Double>)] { [("PPG", \.ppg), ("RPG", \.rpg), ("APG", \.apg), ("SPG", \.spg), ("BPG", \.bpg)] }
+    var sortKey: String {
+        get { Self.sorts.first { $0.1 == sort }?.0 ?? "PPG" }
+        nonmutating set { sort = Self.sorts.first { $0.0 == newValue }?.1 ?? \.ppg }
+    }
+    var sortKeyBinding: Binding<String> { Binding(get: { sortKey }, set: { sortKey = $0 }) }
+
+    var noGamesCard: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "info.circle").foregroundStyle(Color.jagCyan)
+            Text(kind == "Scrimmage"
+                 ? "No scrimmage box scores yet. Scrimmage stats stay separate from tournament stats."
+                 : "No \(kind == "All" ? "" : "tournament ")box scores yet. The roster is ready below; numbers fill in as you finish box scores in Games & Box Scores.")
+                .font(.jagBody(13)).foregroundStyle(Color.jagMute)
+            Spacer()
+            Button { nav.section = .games } label: { Label("Games & Box Scores", systemImage: "sportscourt") }
+                .buttonStyle(.jag(.jagCyan, prominent: false, compact: true))
         }
-        let base = hub.list("games").filter { !$0["live"].bool && (ctx == "All" || $0["ctx"].str == ctx) }
-        let t = base.filter { Games.kind($0.data) == "Tournament" }, sc = base.filter { Games.kind($0.data) == "Scrimmage" }
-        let (tr, tp) = rec(t), (sr, sp) = rec(sc)
+        .jagCard(accent: .jagCyan)
+    }
+
+    /// Team leaders for the games in view, plus the record, in the same glowing cards as High School Stats.
+    func leaders(_ ls: [Line]) -> some View {
+        let played = ls.filter { $0.gp > 0 }
+        func best(_ title: String, _ k: KeyPath<Line, Double>, _ c: Color) -> some View {
+            let top = played.max { $0[keyPath: k] < $1[keyPath: k] }
+            return VStack(alignment: .leading, spacing: 6) {
+                GlowStat(value: top.map { String(format: "%.1f", $0[keyPath: k]) } ?? "—", label: title, color: c)
+                Text(top?.name ?? "No games yet").font(.jagBody(12.5, weight: .semibold)).foregroundStyle(Color.jagInk).lineLimit(1)
+            }
+            .jagCard(padding: 16, radius: 20, accent: c)
+        }
+        let gs = games
+        let w = gs.filter { $0["us"].int > $0["them"].int }.count, l = gs.filter { $0["us"].int < $0["them"].int }.count
+        let pf = gs.isEmpty ? "—" : String(format: "%.1f", Double(gs.map { $0["us"].int }.reduce(0, +)) / Double(gs.count))
         return HStack(spacing: 12) {
-            GlowStat(value: tr, label: "Tournament record", color: .jagGold).jagCard(padding: 14, radius: 18, accent: kind != "Scrimmage" ? .jagGold : nil)
-            GlowStat(value: tp, label: "Tournament pts / game", color: .jagPink).jagCard(padding: 14, radius: 18)
-            GlowStat(value: "\(t.count)", label: "Tournament games", color: .jagGold).jagCard(padding: 14, radius: 18)
-            GlowStat(value: sr, label: "Scrimmage record", color: .jagBlue).jagCard(padding: 14, radius: 18, accent: kind != "Tournament" ? .jagBlue : nil)
-            GlowStat(value: sp, label: "Scrimmage pts / game", color: .jagCyan).jagCard(padding: 14, radius: 18)
-            GlowStat(value: "\(sc.count)", label: "Scrimmages", color: .jagBlue).jagCard(padding: 14, radius: 18)
+            best("Points per game", \.ppg, .jagPink)
+            best("Rebounds per game", \.rpg, .jagCyan)
+            best("Assists per game", \.apg, .jagGold)
+            best("Steals per game", \.spg, .jagBlue)
+            VStack(alignment: .leading, spacing: 6) {
+                GlowStat(value: "\(w)-\(l)", label: kind == "All" ? "Record" : kind + " record", color: .jagGreen)
+                Text("\(gs.count) game\(gs.count == 1 ? "" : "s") · \(pf) pts/game").font(.jagBody(12.5)).foregroundStyle(Color.jagMute).lineLimit(1)
+            }
+            .jagCard(padding: 16, radius: 20, accent: .jagGreen)
         }
     }
 
-    func sortHeader(_ t: String, _ k: KeyPath<Line, Double>) -> some View {
-        Button(t) { sort = k }.buttonStyle(.plain).foregroundStyle(sort == k ? Color.jagPink : Color.jagMute)
-    }
-
-    func leader(_ title: String, _ ls: [Line], _ k: KeyPath<Line, Double>) -> some View {
-        let top = ls.sorted { $0[keyPath: k] > $1[keyPath: k] }.prefix(3)
-        let maxV = max(top.first?[keyPath: k] ?? 1, 0.1)
-        return Card(title: title, icon: "trophy") {
-            ForEach(Array(top)) { l in
+    func playerCard(_ l: Line) -> some View {
+        let p = hub.docs["players/" + l.id]
+        let num = p?["num"]?.str ?? "", school = p?["school"]?.str ?? "", pos = p?["pos"]?.str ?? ""
+        let sub = [num.isEmpty ? "" : "#" + num, pos, school].filter { !$0.isEmpty }.joined(separator: " · ")
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Avatar(name: l.name, photo: p?["photo"]?.str ?? "", size: 46)
                 VStack(alignment: .leading, spacing: 3) {
-                    HStack { Text(l.name).lineLimit(1); Spacer(); Text(String(format: "%.1f", l[keyPath: k])).bold().monospacedDigit() }
-                    GeometryReader { g in
-                        Capsule().fill(Color.jagPink.opacity(0.8)).frame(width: g.size.width * l[keyPath: k] / maxV)
-                    }.frame(height: 5)
+                    Text(l.name).font(.jagBody(15, weight: .bold))
+                    Text(sub.isEmpty ? "Jaguars" : sub).font(.jagBody(12)).foregroundStyle(Color.jagMute)
                 }
+                Spacer()
+                if l.gp > 0 { Tag(text: "\(l.pts) PTS", color: .jagPink) }
+            }
+            if l.gp == 0 {
+                Text("No \(kind == "All" ? "" : kind.lowercased() + " ")games yet.").font(.jagBody(13)).foregroundStyle(Color.jagMute)
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        Text(kind == "All" ? "All games" : kind).font(.jagNumber(17)).foregroundStyle(Color.jagGold)
+                        Text("Per game").font(.jagBody(13, weight: .semibold))
+                        Spacer()
+                        Text("\(l.reb) REB · \(l.ast) AST · \(l.tov) TOV").font(.jagBody(11)).foregroundStyle(Color.jagMute)
+                    }
+                    HStack(spacing: 0) {
+                        stat("GP", "\(l.gp)")
+                        stat("PPG", String(format: "%.1f", l.ppg), .jagPink)
+                        stat("RPG", String(format: "%.1f", l.rpg))
+                        stat("APG", String(format: "%.1f", l.apg))
+                        stat("SPG", String(format: "%.1f", l.spg))
+                        stat("BPG", String(format: "%.1f", l.bpg))
+                    }
+                    HStack(spacing: 0) {
+                        stat("FG", "\(l.fgm)-\(l.fga)"); stat("FG%", l.pct(l.fgm, l.fga))
+                        stat("3P", "\(l.tpm)-\(l.tpa)"); stat("3P%", l.pct(l.tpm, l.tpa))
+                        stat("FT", "\(l.ftm)-\(l.fta)"); stat("FT%", l.pct(l.ftm, l.fta))
+                    }
+                }
+                .padding(12)
+                .background(Color.white.opacity(0.03), in: RoundedRectangle(cornerRadius: 14))
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.line))
             }
         }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .jagCard()
+    }
+
+    func stat(_ label: String, _ value: String, _ c: Color = .jagInk) -> some View {
+        VStack(spacing: 2) {
+            Text(value).font(.jagNumber(20)).foregroundStyle(c)
+            Text(label).font(.jagKicker(8.5)).tracking(1).foregroundStyle(Color.jagMute)
+        }
+        .frame(maxWidth: .infinity)
     }
 }
