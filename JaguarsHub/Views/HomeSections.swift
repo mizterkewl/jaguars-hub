@@ -35,10 +35,11 @@ struct HomeStatsSection: View {
     @EnvironmentObject var nav: Navigator
     @State private var mode = ""
 
-    struct Leader: Identifiable { let id: String; let name: String; let team: String; var gp = 0, pts = 0, reb = 0, ast = 0
+    struct Leader: Identifiable { let id: String; let name: String; let team: String; var gp = 0, pts = 0, reb = 0, ast = 0, stl = 0
         var ppg: Double { gp > 0 ? Double(pts) / Double(gp) : 0 }
         var rpg: Double { gp > 0 ? Double(reb) / Double(gp) : 0 }
         var apg: Double { gp > 0 ? Double(ast) / Double(gp) : 0 }
+        var spg: Double { gp > 0 ? Double(stl) / Double(gp) : 0 }
     }
 
     /// Tournament games only; scrimmages are kept out of the headline numbers.
@@ -49,7 +50,7 @@ struct HomeStatsSection: View {
         for g in games {
             for (pid, l) in g["box"].object {
                 var t = m[pid] ?? Leader(id: pid, name: hub.playerName(pid), team: "Jaguars")
-                t.gp += 1; t.pts += Box.pts(l); t.reb += Box.reb(l); t.ast += Box.n(l, "ast")
+                t.gp += 1; t.pts += Box.pts(l); t.reb += Box.reb(l); t.ast += Box.n(l, "ast"); t.stl += Box.n(l, "stl")
                 m[pid] = t
             }
         }
@@ -82,14 +83,22 @@ struct HomeStatsSection: View {
                 Text(mode == "Jaguars" ? "No Jaguars box scores yet. Start one from a game on the Schedule or in Games & Box Scores."
                                        : "No high school games recorded yet.")
                     .font(.jagBody(13.5)).foregroundStyle(Color.jagMute)
-            } else {
-                HStack(alignment: .top, spacing: 12) {
-                    leaderBoard("Points", rows.sorted { $0.ppg > $1.ppg }, { String(format: "%.1f", $0.ppg) }, "PPG", .jagPink)
-                    leaderBoard("Rebounds", rows.sorted { $0.rpg > $1.rpg }, { String(format: "%.1f", $0.rpg) }, "RPG", .jagCyan)
-                    leaderBoard("Assists", rows.sorted { $0.apg > $1.apg }, { String(format: "%.1f", $0.apg) }, "APG", .jagGold)
-                }
             }
+            HStack(spacing: 8) {
+                Image(systemName: "trophy.fill").foregroundStyle(Color.jagGold).neon(.jagGold, radius: 6)
+                Kicker(text: "Stats Leaders", color: .jagGold)
+            }
+            StatsLeaders(boards: boards(rows, steals: mode == "Jaguars"), minWidth: 220)
         }
+    }
+
+    func boards(_ rows: [Leader], steals: Bool) -> [StatBoard] {
+        func b(_ t: String, _ u: String, _ c: Color, _ v: (Leader) -> Double) -> StatBoard {
+            StatBoard(title: t, unit: u, color: c, entries: rows.map { .init(id: $0.id, name: $0.name, detail: "\($0.team) · \($0.gp) GP", value: v($0)) })
+        }
+        var list = [b("Points", "PPG", .jagPink, \.ppg), b("Rebounds", "RPG", .jagCyan, \.rpg), b("Assists", "APG", .jagGold, \.apg)]
+        if steals { list.append(b("Steals", "SPG", .jagBlue, \.spg)) }
+        return list
     }
 
     @ViewBuilder func record(_ games: [Doc]) -> some View {
@@ -104,27 +113,6 @@ struct HomeStatsSection: View {
                 .jagCard(padding: 14, radius: 18)
             GlowStat(value: "\(games.count)", label: "Games played", color: .jagGold).jagCard(padding: 14, radius: 18)
         }
-    }
-
-    func leaderBoard(_ title: String, _ rows: [Leader], _ value: @escaping (Leader) -> String, _ unit: String, _ c: Color) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Kicker(text: title, color: c)
-            ForEach(Array(rows.prefix(3).enumerated()), id: \.element.id) { i, r in
-                HStack(spacing: 10) {
-                    Text("\(i + 1)").font(.jagNumber(16)).foregroundStyle(i == 0 ? c : Color.jagMute).frame(width: 14)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(r.name.isEmpty ? "Former player" : r.name).font(.jagBody(13.5, weight: i == 0 ? .bold : .medium)).lineLimit(1)
-                        Text("\(r.team) · \(r.gp) GP").font(.jagBody(11)).foregroundStyle(Color.jagMute).lineLimit(1)
-                    }
-                    Spacer()
-                    Text(value(r)).font(.jagNumber(i == 0 ? 24 : 18)).foregroundStyle(i == 0 ? c : Color.jagInk)
-                        .shadow(color: i == 0 ? c.opacity(0.7) : .clear, radius: 8)
-                    Text(unit).font(.jagKicker(8)).foregroundStyle(Color.jagMute)
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .jagCard(padding: 14, radius: 18, accent: c)
     }
 }
 

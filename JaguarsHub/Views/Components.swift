@@ -188,3 +188,50 @@ func timeField(_ json: Binding<JSON>, _ key: String) -> Binding<Date> {
         json.wrappedValue[key] = .string(String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0))
     })
 }
+
+// MARK: Stats leaders
+
+/// One leaderboard: a stat category with its players, best first.
+struct StatBoard: Identifiable {
+    struct Entry: Identifiable { let id: String; let name: String; let detail: String; let value: Double }
+    let title: String, unit: String, color: Color
+    var entries: [Entry]
+    var id: String { title }
+}
+
+/// Top-3 leaderboards side by side, used on Season Stats and on Home.
+struct StatsLeaders: View {
+    let boards: [StatBoard]
+    var minWidth: CGFloat = 200
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: minWidth), spacing: 12)], alignment: .leading, spacing: 12) {
+            ForEach(boards) { board($0) }
+        }
+    }
+
+    func board(_ b: StatBoard) -> some View {
+        let top = b.entries.sorted { $0.value > $1.value }.prefix(3)
+        return VStack(alignment: .leading, spacing: 10) {
+            Kicker(text: b.title, color: b.color)
+            if top.isEmpty {
+                Text("No games yet").font(.jagBody(12.5)).foregroundStyle(Color.jagMute)
+            }
+            ForEach(Array(top.enumerated()), id: \.element.id) { i, r in
+                HStack(spacing: 10) {
+                    Text("\(i + 1)").font(.jagNumber(16)).foregroundStyle(i == 0 ? b.color : Color.jagMute).frame(width: 14)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(r.name.isEmpty ? "Former player" : r.name).font(.jagBody(13.5, weight: i == 0 ? .bold : .medium)).lineLimit(1)
+                        if !r.detail.isEmpty { Text(r.detail).font(.jagBody(11)).foregroundStyle(Color.jagMute).lineLimit(1) }
+                    }
+                    Spacer(minLength: 4)
+                    Text(String(format: "%.1f", r.value)).font(.jagNumber(i == 0 ? 24 : 18)).foregroundStyle(i == 0 ? b.color : Color.jagInk)
+                        .shadow(color: i == 0 ? b.color.opacity(0.7) : .clear, radius: 8)
+                    Text(b.unit).font(.jagKicker(8)).foregroundStyle(Color.jagMute)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .jagCard(padding: 14, radius: 18, accent: b.color)
+    }
+}

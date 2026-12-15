@@ -343,7 +343,9 @@ struct StatsView: View {
         func pct(_ m: Int, _ a: Int) -> String { a == 0 ? "–" : String(format: "%.0f%%", Double(m) * 100 / Double(a)) }
     }
 
-    var lines: [Line] {
+    var lines: [Line] { lines(for: games) }
+
+    func lines(for games: [Doc], fillRoster: Bool = true) -> [Line] {
         var m: [String: Line] = [:]
         for g in games {
             for (pid, l) in g["box"].object {
@@ -356,7 +358,7 @@ struct StatsView: View {
             }
         }
         // Fill out the active roster so every player has a row, ready for stats.
-        if ctx != "High school" {
+        if fillRoster && ctx != "High school" {
             for p in hub.players where p["active"].bool && m[p.key] == nil { m[p.key] = Line(id: p.key, name: p["name"].str) }
         }
         return m.values.sorted { ($0[keyPath: sort], $0.gp, $1.name) > ($1[keyPath: sort], $1.gp, $0.name) }
@@ -372,6 +374,12 @@ struct StatsView: View {
             VStack(alignment: .leading, spacing: 18) {
                 if games.isEmpty { noGamesCard }
                 leaders(ls)
+                HomeSection(title: "Stats Leaders", icon: "trophy.fill", color: .jagGold) {
+                    Text(kind == "All" ? "All games" : kind + " games").font(.jagBody(12)).foregroundStyle(Color.jagMute)
+                } content: {
+                    StatsLeaders(boards: boards(ls), minWidth: 165)
+                }
+                if kind == "Tournament" { scrimmageSection }
                 if ls.isEmpty {
                     EmptyState(icon: "chart.bar.xaxis", title: "No stats yet", message: "High school box scores will show here.").frame(height: 300)
                 } else {
@@ -439,6 +447,44 @@ struct StatsView: View {
             }
             .jagCard(padding: 16, radius: 20, accent: .jagGreen)
         }
+    }
+
+    var scrimmages: [Doc] {
+        hub.list("games").filter { !$0["live"].bool && (ctx == "All" || $0["ctx"].str == ctx) && Games.kind($0.data) == "Scrimmage" }
+    }
+
+    /// Scrimmages stay out of the tournament numbers, so they get their own record and leaders here.
+    var scrimmageSection: some View {
+        let gs = scrimmages
+        let w = gs.filter { $0["us"].int > $0["them"].int }.count, l = gs.filter { $0["us"].int < $0["them"].int }.count
+        func avg(_ k: String) -> String { gs.isEmpty ? "—" : String(format: "%.1f", Double(gs.map { $0[k].int }.reduce(0, +)) / Double(gs.count)) }
+        return HomeSection(title: "Scrimmage Stats", icon: "figure.basketball", color: .jagBlue) {
+            Button { kind = "Scrimmage" } label: { Label("All scrimmage stats", systemImage: "arrow.right") }
+                .buttonStyle(.jag(.jagBlue, prominent: false, compact: true))
+        } content: {
+            HStack(spacing: 12) {
+                GlowStat(value: "\(w)-\(l)", label: "Scrimmage record", color: .jagGreen).jagCard(padding: 14, radius: 18)
+                GlowStat(value: avg("us"), label: "Points for / game", color: .jagPink).jagCard(padding: 14, radius: 18)
+                GlowStat(value: avg("them"), label: "Points against / game", color: .jagBlue).jagCard(padding: 14, radius: 18)
+                GlowStat(value: "\(gs.count)", label: "Scrimmages", color: .jagGold).jagCard(padding: 14, radius: 18)
+            }
+            if gs.isEmpty {
+                Text("No scrimmage box scores yet. They show here, kept apart from tournament stats.").font(.jagBody(13)).foregroundStyle(Color.jagMute)
+            } else {
+                Kicker(text: "Scrimmage leaders", color: .jagBlue)
+                StatsLeaders(boards: boards(lines(for: gs, fillRoster: false)), minWidth: 165)
+            }
+        }
+    }
+
+    /// Top three per game in each category, for the Stats Leaders section.
+    func boards(_ ls: [Line]) -> [StatBoard] {
+        let played = ls.filter { $0.gp > 0 }
+        func b(_ t: String, _ u: String, _ c: Color, _ k: KeyPath<Line, Double>) -> StatBoard {
+            StatBoard(title: t, unit: u, color: c, entries: played.map { .init(id: $0.id, name: $0.name, detail: "\($0.gp) GP", value: $0[keyPath: k]) })
+        }
+        return [b("Points", "PPG", .jagPink, \.ppg), b("Rebounds", "RPG", .jagCyan, \.rpg), b("Assists", "APG", .jagGold, \.apg),
+                b("Steals", "SPG", .jagBlue, \.spg), b("Blocks", "BPG", .jagGreen, \.bpg)]
     }
 
     func playerCard(_ l: Line) -> some View {
