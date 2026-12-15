@@ -54,4 +54,4 @@ Files added to `JaguarsHub/` are picked up by Xcode automatically.
 
 ⌘1–⌘7 switch sections, ⌘N adds an item in the current section, ⌘R syncs.
 
-© 2026 Jaguars Academy Elite Inc.
+© 2026 Jaguars Academy Elite Inc. All rights reserved. See [LICENSE](LICENSE). Bundled fonts are under the SIL Open Font License.
