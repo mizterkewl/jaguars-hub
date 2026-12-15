@@ -8,6 +8,8 @@ struct JaguarsHubApp: App {
     @StateObject private var inbox = InboxStore()
     @StateObject private var nav = Navigator.shared
 
+    init() { Theme.registerFonts() }
+
     var body: some Scene {
         WindowGroup("Jaguars Hub") {
             RootView()
@@ -17,7 +19,7 @@ struct JaguarsHubApp: App {
                 .frame(minWidth: 940, minHeight: 600)
                 .tint(.jagPink)
         }
-        .windowToolbarStyle(.unified)
+        .windowToolbarStyle(.unified(showsTitle: false))
         .commands {
             CommandGroup(replacing: .newItem) {}
             CommandMenu("Team") {
@@ -68,7 +70,7 @@ final class Navigator: ObservableObject {
 }
 
 enum Section: String, CaseIterable, Identifiable, Hashable {
-    case home, schedule, reminders, roster, games, stats, gallery, news, orders, registrations, playbook, inbox, accounts
+    case home, schedule, reminders, roster, games, stats, hsstats, gallery, news, orders, registrations, playbook, inbox, accounts
     var id: String { rawValue }
 
     var title: String {
@@ -79,6 +81,7 @@ enum Section: String, CaseIterable, Identifiable, Hashable {
         case .roster: "Roster"
         case .games: "Games & Box Scores"
         case .stats: "Season Stats"
+        case .hsstats: "High School Stats"
         case .gallery: "Gallery"
         case .news: "News"
         case .orders: "Store & Orders"
@@ -96,6 +99,7 @@ enum Section: String, CaseIterable, Identifiable, Hashable {
         case .roster: "person.3"
         case .games: "sportscourt"
         case .stats: "chart.bar.xaxis"
+        case .hsstats: "graduationcap"
         case .gallery: "photo.on.rectangle"
         case .news: "newspaper"
         case .orders: "bag"
@@ -116,7 +120,7 @@ enum Section: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .home: ""
         case .schedule, .reminders: "Calendar"
-        case .roster, .games, .stats: "Team"
+        case .roster, .games, .stats, .hsstats: "Team"
         case .gallery, .news, .orders, .registrations: "Family & Media"
         case .playbook, .inbox, .accounts: "Players"
         }

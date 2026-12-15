@@ -1,0 +1,165 @@
+import SwiftUI
+import CoreText
+
+/// The jaguarshq.com look: near-black night court, pink/blue glow, Bungee headlines,
+/// Rubik text, Orbitron kickers and Saira Condensed numbers.
+enum Theme {
+    static let bg = Color(hex: 0x07080C)
+    static let side = Color(hex: 0x0B0D14)
+    static let window = Color(hex: 0x11131B)
+    static let ink = Color(hex: 0xF4F6FF)
+    static let mute = Color(hex: 0xAAB1C8)
+    static let line = Color.white.opacity(0.11)
+    static let card = Color.white.opacity(0.035)
+    static let field = Color(hex: 0x05060A)
+
+    /// Registers the bundled fonts for this app only. Call once at launch.
+    static func registerFonts() {
+        guard let dir = Bundle.main.resourceURL else { return }
+        let fm = FileManager.default
+        let urls = (fm.enumerator(at: dir, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []).filter { $0.pathExtension == "ttf" }
+        for u in urls { CTFontManagerRegisterFontsForURL(u as CFURL, .process, nil) }
+    }
+}
+
+extension Color {
+    init(hex: UInt32, opacity: Double = 1) {
+        self.init(.sRGB, red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255,
+                  blue: Double(hex & 0xFF) / 255, opacity: opacity)
+    }
+    static let jagPink = Color(hex: 0xFF2E93)
+    static let jagBlue = Color(hex: 0x1FB6FF)
+    static let jagCyan = Color(hex: 0x4FF3FF)
+    static let jagGold = Color(hex: 0xFFB320)
+    static let jagGreen = Color(hex: 0x3DFF6E)
+    static let jagPurple = Color(hex: 0xB06BFF)
+    static let jagMute = Theme.mute
+    static let jagInk = Theme.ink
+}
+
+extension Font {
+    /// Bungee: headlines and big numbers.
+    static func jagDisplay(_ size: CGFloat) -> Font { .custom("Bungee", size: size) }
+    /// Rubik: everything you read.
+    static func jagBody(_ size: CGFloat = 14, weight: Font.Weight = .regular) -> Font { .custom("Rubik", size: size).weight(weight) }
+    /// Orbitron: small uppercase labels.
+    static func jagKicker(_ size: CGFloat = 11) -> Font { .custom("Orbitron", size: size).weight(.bold) }
+    /// Saira Condensed: scoreboard and stat numbers.
+    static func jagNumber(_ size: CGFloat) -> Font { .custom("Saira Condensed", size: size).weight(.bold) }
+}
+
+// MARK: Building blocks
+
+/// The site's background: night court with pink glow top-left, blue glow bottom-right.
+struct JagBackground: View {
+    var body: some View {
+        ZStack {
+            Theme.bg
+            RadialGradient(colors: [Color.jagPink.opacity(0.16), .clear], center: UnitPoint(x: 0.12, y: 0.08), startRadius: 0, endRadius: 620)
+            RadialGradient(colors: [Color.jagBlue.opacity(0.16), .clear], center: UnitPoint(x: 0.92, y: 0.9), startRadius: 0, endRadius: 560)
+        }
+        .ignoresSafeArea()
+    }
+}
+
+extension View {
+    /// Neon sign glow, like the site's headings.
+    func neon(_ c: Color = .jagPink, radius: CGFloat = 10) -> some View {
+        shadow(color: c.opacity(0.85), radius: radius / 3).shadow(color: c.opacity(0.55), radius: radius)
+    }
+
+    /// Glass card: translucent fill, hairline border, big rounded corners.
+    func jagCard(padding: CGFloat = 18, radius: CGFloat = 22, accent: Color? = nil) -> some View {
+        self.padding(padding)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).stroke(Theme.line))
+            .overlay(alignment: .top) {
+                if let accent {
+                    UnevenTopBar(radius: radius).fill(accent).frame(height: 3).shadow(color: accent, radius: 6)
+                }
+            }
+    }
+
+    /// Page chrome: Bungee title in the toolbar, the night-court background, list backgrounds cleared.
+    func jagPage(_ title: String, _ subtitle: String = "") -> some View {
+        self.navigationTitle(title)
+            .scrollContentBackground(.hidden)
+            .background(JagBackground())
+            .toolbar {
+                ToolbarItem(placement: .navigation) {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Text(title.uppercased()).font(.jagDisplay(16)).foregroundStyle(Color.jagInk).neon(.jagPink, radius: 8)
+                        if !subtitle.isEmpty { Text(subtitle).font(.jagBody(12)).foregroundStyle(Color.jagMute) }
+                    }
+                    .fixedSize()
+                }
+            }
+    }
+
+    /// Text field look from the site: dark well, soft border, pink focus.
+    func jagField() -> some View {
+        self.textFieldStyle(.plain)
+            .font(.jagBody(14))
+            .padding(.horizontal, 12).padding(.vertical, 9)
+            .background(Theme.field, in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.white.opacity(0.18)))
+    }
+}
+
+/// Thin colored strip along the top edge of a card, clipped to the card's corners.
+struct UnevenTopBar: Shape {
+    let radius: CGFloat
+    func path(in r: CGRect) -> Path {
+        Path(r.insetBy(dx: radius * 0.6, dy: 0))
+    }
+}
+
+/// Orbitron kicker: "TEAM · ROSTER".
+struct Kicker: View {
+    let text: String
+    var color: Color = .jagCyan
+    var body: some View {
+        Text(text.uppercased()).font(.jagKicker(10.5)).tracking(2.2).foregroundStyle(color)
+    }
+}
+
+/// Pill buttons from the site: outlined by default, glowing pink when prominent.
+struct JagButtonStyle: ButtonStyle {
+    var prominent = false
+    var color: Color = .jagPink
+    var compact = false
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.jagBody(compact ? 12 : 13.5, weight: .semibold))
+            .padding(.horizontal, compact ? 11 : 16).padding(.vertical, compact ? 5 : 8)
+            .foregroundStyle(prominent ? Color.white : Color.jagInk)
+            .background(Capsule().fill(prominent ? color : Color.white.opacity(configuration.isPressed ? 0.12 : 0.04)))
+            .overlay(Capsule().stroke(prominent ? color : Color.white.opacity(0.18)))
+            .shadow(color: prominent ? color.opacity(0.55) : .clear, radius: 10)
+            .opacity(configuration.isPressed ? 0.8 : 1)
+            .contentShape(Capsule())
+    }
+}
+
+extension ButtonStyle where Self == JagButtonStyle {
+    static var jag: JagButtonStyle { JagButtonStyle() }
+    static var jagProminent: JagButtonStyle { JagButtonStyle(prominent: true) }
+    static func jag(_ color: Color, prominent: Bool = true, compact: Bool = false) -> JagButtonStyle {
+        JagButtonStyle(prominent: prominent, color: color, compact: compact)
+    }
+}
+
+/// Big glowing number with a label, like the site's leaderboard values.
+struct GlowStat: View {
+    let value: String
+    let label: String
+    var color: Color = .jagPink
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(value).font(.jagDisplay(34)).foregroundStyle(color).neon(color, radius: 14)
+                .lineLimit(1).minimumScaleFactor(0.5)
+            Kicker(text: label, color: .jagMute)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}

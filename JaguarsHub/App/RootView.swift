@@ -1,11 +1,5 @@
 import SwiftUI
 
-extension Color {
-    static let jagPink = Color(red: 1, green: 0.18, blue: 0.58)
-    static let jagBlue = Color(red: 0.12, green: 0.71, blue: 1)
-    static let jagGold = Color(red: 1, green: 0.70, blue: 0.13)
-}
-
 struct RootView: View {
     @EnvironmentObject var hub: HubStore
     @EnvironmentObject var inbox: InboxStore
@@ -15,13 +9,23 @@ struct RootView: View {
         Group {
             switch hub.role {
             case .unknown:
-                ProgressView("Opening Jaguars Hub…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                ZStack {
+                    JagBackground()
+                    VStack(spacing: 16) {
+                        Logo().frame(width: 110, height: 110).neon(.jagPink, radius: 24)
+                        Text("JAGUARS HUB").font(.jagDisplay(22)).foregroundStyle(Color.jagInk).neon()
+                        ProgressView().controlSize(.small)
+                    }
+                }
             case .signedOut, .pending:
                 SignInView()
             case .coach, .player:
                 MainView()
             }
         }
+        .font(.jagBody(14))
+        .foregroundStyle(Color.jagInk)
+        .preferredColorScheme(.dark)
         .task { await hub.start() }
         .onChange(of: hub.role) { r in
             if r.isMember {
@@ -50,17 +54,30 @@ struct MainView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(selection: $nav.section) {
-                ForEach(groups, id: \.0) { g in
-                    if g.0.isEmpty {
-                        ForEach(g.1) { row($0) }
-                    } else {
-                        SwiftUI.Section(g.0) { ForEach(g.1) { row($0) } }
+            VStack(spacing: 0) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 10) {
+                            Logo().frame(width: 38, height: 38).neon(.jagPink, radius: 10)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("JAGUARS").font(.jagDisplay(15)).foregroundStyle(Color.jagInk)
+                                Kicker(text: "Academy Elite", color: .jagPink)
+                            }
+                        }
+                        .padding(.horizontal, 10).padding(.bottom, 14)
+                        ForEach(groups, id: \.0) { g in
+                            if !g.0.isEmpty {
+                                Kicker(text: g.0, color: .jagMute).padding(.horizontal, 12).padding(.top, 14).padding(.bottom, 4)
+                            }
+                            ForEach(g.1) { row($0) }
+                        }
                     }
+                    .padding(.horizontal, 10).padding(.top, 6)
                 }
+                SidebarFooter()
             }
-            .navigationSplitViewColumnWidth(min: 200, ideal: 220)
-            .safeAreaInset(edge: .bottom) { SidebarFooter() }
+            .background(Theme.side.opacity(0.96))
+            .navigationSplitViewColumnWidth(min: 210, ideal: 230)
         } detail: {
             NavigationStack {
                 detail(nav.section ?? Section.visible(for: hub.role).first ?? .playbook)
@@ -68,10 +85,32 @@ struct MainView: View {
         }
     }
 
-    @ViewBuilder func row(_ s: Section) -> some View {
-        Label(s.title, systemImage: s.icon)
-            .badge(s == .inbox ? inbox.totalUnread : 0)
-            .tag(s)
+    func row(_ s: Section) -> some View {
+        let on = (nav.section ?? .home) == s
+        let unread = s == .inbox ? inbox.totalUnread : 0
+        return Button { nav.section = s } label: {
+            HStack(spacing: 11) {
+                Image(systemName: s.icon).font(.system(size: 15, weight: .medium)).frame(width: 22)
+                    .foregroundStyle(on ? Color.jagPink : Color.jagMute)
+                Text(s.title).font(.jagBody(14, weight: on ? .semibold : .regular))
+                Spacer()
+                if unread > 0 {
+                    Text("\(unread)").font(.jagBody(11, weight: .bold)).padding(.horizontal, 7).padding(.vertical, 2)
+                        .background(Color.jagPink, in: Capsule()).neon(.jagPink, radius: 6)
+                }
+            }
+            .padding(.horizontal, 12).frame(height: 38)
+            .background {
+                if on {
+                    RoundedRectangle(cornerRadius: 12)
+                        .fill(LinearGradient(colors: [Color.jagPink.opacity(0.26), Color.jagBlue.opacity(0.15)], startPoint: .leading, endPoint: .trailing))
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.jagPink.opacity(0.4)))
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(Color.jagInk)
     }
 
     @ViewBuilder func detail(_ s: Section) -> some View {
@@ -82,6 +121,7 @@ struct MainView: View {
         case .roster: RosterView()
         case .games: GamesView()
         case .stats: StatsView()
+        case .hsstats: HighSchoolStatsView()
         case .gallery: GalleryView()
         case .news: NewsView()
         case .orders: OrdersView()
@@ -95,23 +135,22 @@ struct MainView: View {
 
 struct SidebarFooter: View {
     @EnvironmentObject var hub: HubStore
+    var online: Bool { hub.syncText.isEmpty || hub.syncText == "Syncing…" }
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Divider()
-            HStack(spacing: 8) {
-                Image(systemName: hub.role.isCoach ? "whistle" : "figure.basketball")
-                    .foregroundStyle(Color.jagPink)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(hub.role.isCoach ? "Coach" : "Player").font(.caption.weight(.semibold))
-                    Text(hub.syncText.isEmpty ? (hub.lastSync.map { "Synced \($0.formatted(date: .omitted, time: .shortened))" } ?? "Not synced yet") : hub.syncText)
-                        .font(.caption2).foregroundStyle(.secondary).lineLimit(2)
-                }
-                Spacer()
-                Button { Task { await hub.sync() } } label: { Image(systemName: "arrow.clockwise") }
-                    .buttonStyle(.borderless).help("Sync now (⌘R)")
+        HStack(spacing: 10) {
+            Circle().fill(online ? Color.jagGreen : Color.jagGold).frame(width: 8, height: 8).neon(online ? .jagGreen : .jagGold, radius: 6)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(hub.role.isCoach ? "Coach" : "Player").font(.jagBody(13, weight: .semibold))
+                Text(hub.syncText.isEmpty ? (hub.lastSync.map { "Synced \($0.formatted(date: .omitted, time: .shortened))" } ?? "Not synced yet") : hub.syncText)
+                    .font(.jagBody(11)).foregroundStyle(Color.jagMute).lineLimit(2)
             }
-            .padding(.horizontal, 12).padding(.bottom, 10).padding(.top, 4)
+            Spacer()
+            Button { Task { await hub.sync() } } label: { Image(systemName: "arrow.clockwise") }
+                .buttonStyle(.plain).foregroundStyle(Color.jagMute).help("Sync now (⌘R)")
         }
+        .padding(12)
+        .background(Color.white.opacity(0.03), in: RoundedRectangle(cornerRadius: 14))
+        .padding(10)
     }
 }
 
@@ -130,6 +169,8 @@ struct SettingsView: View {
                 }
             }
         }
+        .font(.jagBody(13))
         .padding(20)
+        .preferredColorScheme(.dark)
     }
 }

@@ -31,7 +31,7 @@ struct GalleryView: View {
                         .overlay(alignment: .bottomLeading) {
                             let cap = g["caption"].str.isEmpty ? g["title"].str : g["caption"].str
                             if !cap.isEmpty {
-                                Text(cap).font(.caption).lineLimit(1).padding(6).frame(maxWidth: .infinity, alignment: .leading)
+                                Text(cap).font(.jagBody(12)).lineLimit(1).padding(6).frame(maxWidth: .infinity, alignment: .leading)
                                     .background(.black.opacity(0.55)).foregroundStyle(.white)
                             }
                         }
@@ -64,8 +64,7 @@ struct GalleryView: View {
             }
             return true
         }
-        .navigationTitle("Gallery")
-        .navigationSubtitle(uploading > 0 ? "Uploading \(uploading)…" : "\(hub.list("gallery").count) items")
+        .jagPage("Gallery", uploading > 0 ? "Uploading \(uploading)…" : "\(hub.list("gallery").count) items")
         .toolbar {
             ToolbarItemGroup {
                 Picker("Show", selection: $filter) { ForEach(["All", "Photos", "Videos", "Highlights"], id: \.self) { Text($0) } }
@@ -135,10 +134,10 @@ struct MediaDetail: View {
                         ForEach(hub.players) { Text($0["name"].str).tag($0.key) }
                     }.frame(width: 190)
                 } else {
-                    Text(doc["title"].str).font(.headline)
+                    Text(doc["title"].str).font(.jagBody(15, weight: .semibold))
                     Spacer()
                 }
-                Text(Dates.pretty(doc["date"].str)).foregroundStyle(.secondary)
+                Text(Dates.pretty(doc["date"].str)).foregroundStyle(Color.jagMute)
                 Button("Done") { hub.update(doc.path) { if doc.collection == "gallery" { $0["caption"] = .string(caption) } }; close() }
                     .keyboardShortcut(.cancelAction)
             }
@@ -172,14 +171,14 @@ struct NewsView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         if n["pinned"].bool { Image(systemName: "pin.fill").foregroundStyle(Color.jagPink) }
-                        Text(n["title"].str).font(.headline)
+                        Text(n["title"].str).font(.jagBody(15, weight: .semibold))
                         Tag(text: n["cat"].str)
                         if !n["expires"].str.isEmpty && n["expires"].str < Dates.today { Tag(text: "Hidden (expired)", color: .secondary) }
                         Spacer()
-                        Text(Dates.pretty(n["date"].str)).foregroundStyle(.secondary).font(.callout)
+                        Text(Dates.pretty(n["date"].str)).foregroundStyle(Color.jagMute).font(.jagBody(13))
                     }
-                    if !n["body"].str.isEmpty { Text(n["body"].str).foregroundStyle(.secondary) }
-                    if let u = URL(string: n["link"].str), !n["link"].str.isEmpty { Link(n["link"].str, destination: u).font(.caption) }
+                    if !n["body"].str.isEmpty { Text(n["body"].str).foregroundStyle(Color.jagMute) }
+                    if let u = URL(string: n["link"].str), !n["link"].str.isEmpty { Link(n["link"].str, destination: u).font(.jagBody(12)) }
                 }
                 .padding(.vertical, 6)
                 .contextMenu {
@@ -189,7 +188,7 @@ struct NewsView: View {
                 }
             }
         }
-        .navigationTitle("News")
+        .jagPage("News")
         .toolbar { Button { adding = true } label: { Label("New Post", systemImage: "plus") }.keyboardShortcut("n") }
         .sheet(isPresented: $adding) { SimplePostEditor(collection: "news", doc: nil, cats: Self.cats, bodyKey: "body", news: true) }
         .sheet(item: $editing) { SimplePostEditor(collection: "news", doc: $0, cats: Self.cats, bodyKey: "body", news: true) }
@@ -200,79 +199,6 @@ struct NewsView: View {
 }
 
 // MARK: Store & Orders
-
-struct OrdersView: View {
-    @EnvironmentObject var hub: HubStore
-    @State private var filter = "Open"
-    static let statuses = ["New", "Ordered", "Ready for pickup", "Delivered", "Cancelled"]
-    static let catalog: [(String, Int)] = [("Reversible Uniform", 45), ("Short Sleeve Shooting Hoodie", 18), ("Long Sleeve Shooting Hoodie", 20)]
-
-    struct Row: Identifiable { let uid: String; let o: JSON; var id: String { uid + "/" + (o["id"]?.str ?? "") } }
-
-    var rows: [Row] {
-        hub.list("orders").flatMap { d in d["list"].array.map { Row(uid: d.key, o: $0) } }
-            .filter {
-                let s = $0.o["status"]?.str ?? "New"
-                return filter == "All" || (filter == "Open" ? !["Delivered", "Cancelled"].contains(s) : s == filter)
-            }
-            .sorted { ($0.o["created"]?.int ?? 0) > ($1.o["created"]?.int ?? 0) }
-    }
-
-    var body: some View {
-        let rs = rows
-        Table(rs) {
-            TableColumn("Date") { r in Text(Dates.ms(r.o["created"]).map { $0.formatted(date: .abbreviated, time: .omitted) } ?? "") }.width(90)
-            TableColumn("Player") { r in Text(r.o["player"]?.str ?? "") }
-            TableColumn("Parent") { r in
-                VStack(alignment: .leading) {
-                    Text(r.o["parent"]?.str ?? "")
-                    Text([r.o["email"]?.str ?? "", r.o["phone"]?.str ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            TableColumn("Item") { r in
-                VStack(alignment: .leading) {
-                    Text("\(r.o["qty"]?.int ?? 1)× \(r.o["item"]?.str ?? "")")
-                    Text(detail(r.o)).font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            TableColumn("Price") { r in Text(r.o["price"]?.double.map { "$" + String(Int($0) * (r.o["qty"]?.int ?? 1)) } ?? "–") }.width(60)
-            TableColumn("Status") { r in
-                Picker("", selection: Binding(get: { r.o["status"]?.str ?? "New" }, set: { setStatus(r, $0) })) {
-                    ForEach(Self.statuses, id: \.self) { Text($0).tag($0) }
-                }.labelsHidden()
-            }.width(150)
-        }
-        .overlay { if rs.isEmpty { EmptyState(icon: "bag", title: filter == "Open" ? "No open requests" : "No requests", message: "Order requests from families land here.") } }
-        .navigationTitle("Store & Orders")
-        .toolbar {
-            Picker("Show", selection: $filter) { ForEach(["Open", "All"] + Self.statuses, id: \.self) { Text($0) } }
-            Button { copyOpen() } label: { Label("Copy Open Orders", systemImage: "doc.on.doc") }
-        }
-    }
-
-    func detail(_ o: JSON) -> String {
-        [("Size", o["size"]?.str ?? ""), ("Shoe", o["shoe"]?.str ?? ""), ("#", o["number"]?.str ?? ""), ("Back", o["back"]?.str ?? ""), ("", o["notes"]?.str ?? "")]
-            .filter { !$0.1.isEmpty && $0.1 != "Not needed" }.map { $0.0.isEmpty ? $0.1 : "\($0.0) \($0.1)" }.joined(separator: " · ")
-    }
-
-    func setStatus(_ r: Row, _ s: String) {
-        hub.update("orders/" + r.uid) { d in
-            d["list"] = .array((d["list"]?.array ?? []).map { o in
-                var o = o; if o["id"]?.str == r.o["id"]?.str { o["status"] = .string(s) }; return o
-            })
-        }
-    }
-
-    func copyOpen() {
-        let open = hub.list("orders").flatMap { $0["list"].array }.filter { !["Delivered", "Cancelled"].contains($0["status"]?.str ?? "") }
-        let text = open.map { o in
-            ["\(o["qty"]?.int ?? 1)× \(o["item"]?.str ?? "")", "Player: \(o["player"]?.str ?? "")", "Parent: \(o["parent"]?.str ?? "") \(o["phone"]?.str ?? "") \(o["email"]?.str ?? "")", detail(o)]
-                .filter { !$0.isEmpty }.joined(separator: "\n")
-        }.joined(separator: "\n\n----\n\n")
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text.isEmpty ? "No open orders" : text, forType: .string)
-    }
-}
 
 // MARK: Registrations
 
@@ -289,18 +215,18 @@ struct RegistrationsView: View {
             ForEach(list) { r in
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
-                        Text(r["pname"].str).font(.headline)
+                        Text(r["pname"].str).font(.jagBody(15, weight: .semibold))
                         Tag(text: r["rel"].str.isEmpty ? "Parent" : r["rel"].str, color: .secondary)
                         Spacer()
-                        Text([r["email"].str, r["phone"].str].filter { !$0.isEmpty }.joined(separator: " · ")).foregroundStyle(.secondary).textSelection(.enabled)
+                        Text([r["email"].str, r["phone"].str].filter { !$0.isEmpty }.joined(separator: " · ")).foregroundStyle(Color.jagMute).textSelection(.enabled)
                     }
-                    if r["media"].bool { Label("OK to post photos and video", systemImage: "camera").font(.caption).foregroundStyle(.secondary) }
+                    if r["media"].bool { Label("OK to post photos and video", systemImage: "camera").font(.jagBody(12)).foregroundStyle(Color.jagMute) }
                     ForEach(Array(r["kids"].array.enumerated()), id: \.offset) { i, k in
                         HStack {
                             Avatar(name: "\(k["first"]?.str ?? "") \(k["last"]?.str ?? "")", size: 28)
                             VStack(alignment: .leading) {
-                                Text("\(k["first"]?.str ?? "") \(k["last"]?.str ?? "")").fontWeight(.medium)
-                                Text(kidLine(k)).font(.caption).foregroundStyle(.secondary)
+                                Text("\(k["first"]?.str ?? "") \(k["last"]?.str ?? "")").font(.jagBody(14, weight: .medium))
+                                Text(kidLine(k)).font(.jagBody(12)).foregroundStyle(Color.jagMute)
                             }
                             Spacer()
                             switch k["status"]?.str ?? "pending" {
@@ -308,7 +234,7 @@ struct RegistrationsView: View {
                             case "declined": Tag(text: "Not approved", color: .secondary)
                             default:
                                 Button("Decline") { setKid(r, i, status: "declined", pid: "") }
-                                Button("Add to Roster") { approve(r, i, k) }.buttonStyle(.borderedProminent)
+                                Button("Add to Roster") { approve(r, i, k) }.buttonStyle(.jagProminent)
                             }
                         }
                     }
@@ -316,7 +242,7 @@ struct RegistrationsView: View {
                 .padding(.vertical, 6)
             }
         }
-        .navigationTitle("Registrations")
+        .jagPage("Registrations")
         .toolbar { Toggle("Show reviewed", isOn: $showDone).toggleStyle(.checkbox) }
     }
 

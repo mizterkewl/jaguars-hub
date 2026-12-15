@@ -158,7 +158,7 @@ struct PlaybookView: View {
             }
             .frame(minWidth: 520, maxWidth: .infinity, maxHeight: .infinity)
         }
-        .navigationTitle("Playbook")
+        .jagPage("Playbook")
         .toolbar {
             Picker("Category", selection: $filter) {
                 Text("All").tag("All"); ForEach(Playbook.categories, id: \.self) { Text($0).tag($0) }
@@ -193,7 +193,7 @@ struct PlayDetail: View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
                     VStack(alignment: .leading) {
-                        Text(play["title"]?.str ?? "Untitled").font(.title.bold())
+                        Text(play["title"]?.str ?? "Untitled").font(.jagDisplay(24))
                         Tag(text: play["cat"]?.str ?? "")
                     }
                     Spacer()
@@ -213,7 +213,7 @@ struct PlayDetail: View {
                         Button { step = max(0, step - 1) } label: { Image(systemName: "backward.fill") }.disabled(step == 0)
                         Button { playing ? (playing = false) : runPlay() } label: { Image(systemName: playing ? "pause.fill" : "play.fill") }
                         Button { step = min(steps.count - 1, step + 1) } label: { Image(systemName: "forward.fill") }.disabled(step >= steps.count - 1)
-                        Text("Step \(min(step, steps.count - 1) + 1) of \(steps.count)").monospacedDigit().foregroundStyle(.secondary)
+                        Text("Step \(min(step, steps.count - 1) + 1) of \(steps.count)").monospacedDigit().foregroundStyle(Color.jagMute)
                         Spacer()
                         legend
                     }
@@ -234,9 +234,9 @@ struct PlayDetail: View {
     var legend: some View {
         HStack(spacing: 10) {
             ForEach(["cut", "pass", "dribble", "screen"], id: \.self) { t in
-                HStack(spacing: 4) { Capsule().fill(Court.colors[t]!).frame(width: 16, height: 3); Text(t.capitalized).font(.caption) }
+                HStack(spacing: 4) { Capsule().fill(Court.colors[t]!).frame(width: 16, height: 3); Text(t.capitalized).font(.jagBody(12)) }
             }
-        }.foregroundStyle(.secondary)
+        }.foregroundStyle(Color.jagMute)
     }
 
     func runPlay() {
@@ -285,7 +285,7 @@ struct PlayEditor: View {
             Divider()
             HStack {
                 TextField("Notes for players", text: field($draft, "notes"), axis: .vertical).lineLimit(1...3).textFieldStyle(.roundedBorder)
-                Text(message).foregroundStyle(Color.jagGold).font(.callout)
+                Text(message).foregroundStyle(Color.jagGold).font(.jagBody(13))
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button(busy ? "Saving…" : "Save Play") { save() }.keyboardShortcut(.defaultAction)
                     .disabled(busy || (draft["title"]?.str ?? "").trimmingCharacters(in: .whitespaces).isEmpty)
@@ -298,7 +298,7 @@ struct PlayEditor: View {
     var diagramEditor: some View {
         HStack(alignment: .top, spacing: 0) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Tool").font(.caption.bold()).foregroundStyle(.secondary)
+                Text("Tool").font(.jagBody(11.5, weight: .bold)).foregroundStyle(Color.jagMute)
                 ForEach(Court.tools, id: \.0) { t in
                     Button { tool = t.0 } label: {
                         Label(t.1, systemImage: t.2).frame(maxWidth: .infinity, alignment: .leading).padding(6)
@@ -310,7 +310,7 @@ struct PlayEditor: View {
                 Button("Clear Lines") { mutateStep { $0["arrows"] = [] } }
                 Spacer()
                 Text("Move: drag a player.\nLines: drag from a player or anywhere.\nBall: click the player who has it.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.jagBody(12)).foregroundStyle(Color.jagMute)
             }
             .frame(width: 160).padding(12)
             VStack(spacing: 10) {
@@ -346,7 +346,7 @@ struct PlayEditor: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 let files = draft["files"]?.array ?? []
-                if files.isEmpty { Text("Add a video or photos for this play.").foregroundStyle(.secondary) }
+                if files.isEmpty { Text("Add a video or photos for this play.").foregroundStyle(Color.jagMute) }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 200))], spacing: 10) {
                     ForEach(Array(files.enumerated()), id: \.offset) { i, f in
                         MediaImage(id: f["id"]?.str ?? "").frame(height: 140).clipShape(RoundedRectangle(cornerRadius: 8))
@@ -467,15 +467,15 @@ struct AccountsView: View {
             if let list {
                 let pend = list.filter { $0.role == "pending" }, players = list.filter { $0.role == "player" }
                 SwiftUI.Section("Waiting for approval") {
-                    if pend.isEmpty { Text("No one is waiting for approval.").foregroundStyle(.secondary) }
-                    ForEach(pend) { u in row(u) { Button("Approve") { set(u, true) }.buttonStyle(.borderedProminent) } }
+                    if pend.isEmpty { Text("No one is waiting for approval.").foregroundStyle(Color.jagMute) }
+                    ForEach(pend) { u in row(u) { Button("Approve") { set(u, true) }.buttonStyle(.jagProminent) } }
                 }
                 SwiftUI.Section("Approved players (\(players.count))") {
                     ForEach(players) { u in row(u) { Button("Remove Access") { removing = u } } }
                 }
                 SwiftUI.Section {
                     Text("Players install this app, choose \"New player? Create an account\", then show up here. Approved players see the Playbook and Inbox.")
-                        .font(.callout).foregroundStyle(.secondary)
+                        .font(.jagBody(13)).foregroundStyle(Color.jagMute)
                 }
             } else if failed {
                 EmptyState(icon: "wifi.exclamationmark", title: "Couldn't load sign-ups", message: "Check the connection and try again.")
@@ -483,7 +483,7 @@ struct AccountsView: View {
                 ProgressView().frame(maxWidth: .infinity)
             }
         }
-        .navigationTitle("Player Accounts")
+        .jagPage("Player Accounts")
         .toolbar { Button { Task { await load() } } label: { Label("Refresh", systemImage: "arrow.clockwise") } }
         .task { await load() }
         .confirmationDialog("Remove \(removing?.name ?? "")'s access?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
@@ -495,8 +495,8 @@ struct AccountsView: View {
         HStack {
             Avatar(name: u.name, size: 30)
             VStack(alignment: .leading) {
-                Text(u.name).fontWeight(.medium)
-                Text(u.email + (u.created.map { " · joined " + $0.formatted(date: .abbreviated, time: .omitted) } ?? "")).font(.caption).foregroundStyle(.secondary)
+                Text(u.name).font(.jagBody(14, weight: .medium))
+                Text(u.email + (u.created.map { " · joined " + $0.formatted(date: .abbreviated, time: .omitted) } ?? "")).font(.jagBody(12)).foregroundStyle(Color.jagMute)
             }
             Spacer()
             button()

@@ -4,10 +4,10 @@ import AVKit
 struct EmptyState: View {
     let icon: String, title: String, message: String
     var body: some View {
-        VStack(spacing: 10) {
-            Image(systemName: icon).font(.system(size: 40)).foregroundStyle(.tertiary)
-            Text(title).font(.title3.weight(.semibold))
-            Text(message).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 360)
+        VStack(spacing: 12) {
+            Image(systemName: icon).font(.system(size: 38, weight: .light)).foregroundStyle(Color.jagPink).neon(.jagPink, radius: 14)
+            Text(title.uppercased()).font(.jagDisplay(18)).foregroundStyle(Color.jagInk)
+            Text(message).font(.jagBody(14)).foregroundStyle(Color.jagMute).multilineTextAlignment(.center).frame(maxWidth: 360)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity).padding()
     }
@@ -84,14 +84,16 @@ struct Avatar: View {
     var size: CGFloat = 36
     var body: some View {
         ZStack {
-            Circle().fill(Color.jagPink.opacity(0.18))
+            Circle().fill(LinearGradient(colors: [Color.jagPink.opacity(0.35), Color(hex: 0x0B0D14)], startPoint: .topLeading, endPoint: .bottomTrailing))
             if !photo.isEmpty {
                 MediaImage(id: photo).clipShape(Circle())
             } else {
-                Text(initials).font(.system(size: size * 0.38, weight: .bold)).foregroundStyle(Color.jagPink)
+                Text(initials).font(.jagDisplay(size * 0.34)).foregroundStyle(Color.jagInk)
             }
         }
         .frame(width: size, height: size)
+        .overlay(Circle().stroke(Color.jagPink, lineWidth: size > 60 ? 3 : 1.5))
+        .shadow(color: .jagPink.opacity(size > 60 ? 0.6 : 0.3), radius: size > 60 ? 14 : 5)
     }
     var initials: String {
         name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined().uppercased()
@@ -102,10 +104,11 @@ struct Tag: View {
     let text: String
     var color: Color = .jagBlue
     var body: some View {
-        Text(text).font(.caption.weight(.semibold))
-            .padding(.horizontal, 7).padding(.vertical, 2)
-            .background(color.opacity(0.18), in: Capsule())
+        Text(text).font(.jagBody(11.5, weight: .bold))
+            .padding(.horizontal, 9).padding(.vertical, 2)
+            .overlay(Capsule().stroke(color, lineWidth: 1))
             .foregroundStyle(color)
+            .fixedSize()
     }
 }
 
@@ -114,16 +117,15 @@ struct Card<Content: View>: View {
     var icon: String = ""
     @ViewBuilder var content: Content
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label(title, systemImage: icon.isEmpty ? "circle" : icon)
-                .labelStyle(TitleAndIconLabelStyle())
-                .font(.headline)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                if !icon.isEmpty { Image(systemName: icon).foregroundStyle(Color.jagCyan).font(.system(size: 12, weight: .bold)) }
+                Kicker(text: title)
+            }
             content
         }
-        .padding(16)
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.primary.opacity(0.06)))
+        .jagCard()
     }
 }
 
@@ -137,16 +139,19 @@ struct EditorSheet<Content: View>: View {
     @Environment(\.dismiss) var dismiss
     var body: some View {
         VStack(spacing: 0) {
-            Text(title).font(.headline).padding(.top, 16)
-            Form { content }.formStyle(.grouped)
+            Text(title.uppercased()).font(.jagDisplay(18)).foregroundStyle(Color.jagInk).neon(.jagPink, radius: 8).padding(.top, 20)
+            Form { content }.formStyle(.grouped).scrollContentBackground(.hidden).font(.jagBody(13.5))
             HStack {
                 Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.jag)
                 Button(saveTitle) { onSave(); dismiss() }.keyboardShortcut(.defaultAction).disabled(!canSave)
+                    .buttonStyle(.jagProminent).opacity(canSave ? 1 : 0.45)
             }
             .padding(16)
         }
-        .frame(minWidth: 460, minHeight: 360)
+        .frame(minWidth: 480, minHeight: 380)
+        .background(JagBackground())
+        .preferredColorScheme(.dark)
     }
 }
 

@@ -37,8 +37,7 @@ struct RosterView: View {
             .padding(20)
         }
         .searchable(text: $search, prompt: "Search players")
-        .navigationTitle("Roster")
-        .navigationSubtitle("\(hub.players.filter { $0["active"].bool }.count) active")
+        .jagPage("Roster", "\(hub.players.filter { $0["active"].bool }.count) active")
         .toolbar {
             Toggle("Show inactive", isOn: $showInactive).toggleStyle(.checkbox)
             Button { adding = true } label: { Label("Add Player", systemImage: "plus") }.keyboardShortcut("n")
@@ -58,21 +57,21 @@ struct PlayerCard: View {
             ZStack(alignment: .topTrailing) {
                 Avatar(name: p["name"].str, photo: p["photo"].str, size: 96)
                 if !p["num"].str.isEmpty {
-                    Text("#\(p["num"].str)").font(.caption.bold()).padding(5)
+                    Text("#\(p["num"].str)").font(.jagBody(11.5, weight: .bold)).padding(5)
                         .background(Color.jagPink, in: Capsule()).foregroundStyle(.white)
                 }
             }
-            Text(p["name"].str).font(.headline).lineLimit(1)
+            Text(p["name"].str).font(.jagBody(15, weight: .semibold)).lineLimit(1)
             Text([p["pos"].str, p["ht"].str, p["wt"].str.isEmpty ? "" : p["wt"].str + " lb"].filter { !$0.isEmpty }.joined(separator: " · "))
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.jagBody(12)).foregroundStyle(Color.jagMute)
             HStack(spacing: 6) {
                 if !p["team"].str.isEmpty { Tag(text: p["team"].str) }
                 if !p["grad"].str.isEmpty { Tag(text: "Class of \(p["grad"].str)", color: .jagGold) }
             }
-            if !p["school"].str.isEmpty { Text(p["school"].str).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }
+            if !p["school"].str.isEmpty { Text(p["school"].str).font(.jagBody(10.5)).foregroundStyle(Color.jagMute).lineLimit(1) }
         }
         .padding(16).frame(maxWidth: .infinity)
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 14))
+        .jagCard(padding: 0)
     }
 }
 
@@ -133,6 +132,13 @@ enum Box {
     static func reb(_ l: JSON) -> Int { n(l, "oreb") + n(l, "dreb") }
 }
 
+/// Game types: tournament games count toward real season stats; scrimmages are tracked separately.
+enum Games {
+    static let kinds = ["Tournament", "Scrimmage"]
+    /// Games saved before types existed count as tournament games.
+    static func kind(_ g: JSON) -> String { g["kind"]?.str == "Scrimmage" ? "Scrimmage" : "Tournament" }
+}
+
 // MARK: Games
 
 struct GamesView: View {
@@ -146,19 +152,20 @@ struct GamesView: View {
     var body: some View {
         HSplitView {
             List(selection: $selection) {
-                if games.isEmpty { Text("No games yet. Add one with +.").foregroundStyle(.secondary) }
+                if games.isEmpty { Text("No games yet. Add one with +.").foregroundStyle(Color.jagMute) }
                 ForEach(games) { g in
                     let us = g["us"].int, them = g["them"].int
                     VStack(alignment: .leading, spacing: 3) {
                         HStack {
-                            Text("vs \(g["opp"].str)").fontWeight(.semibold)
+                            Text("vs \(g["opp"].str)").font(.jagBody(14, weight: .semibold))
                             Spacer()
+                            Tag(text: Games.kind(g.data), color: Games.kind(g.data) == "Scrimmage" ? .jagBlue : .jagGold)
                             if g["live"].bool { Tag(text: "LIVE", color: .red) }
                             Text("\(us)–\(them)").monospacedDigit().fontWeight(.bold)
-                                .foregroundStyle(us > them ? Color.green : us < them ? Color.red : Color.secondary)
+                                .foregroundStyle(us > them ? Color.green : us < them ? Color.red : Color.jagMute)
                         }
                         Text([Dates.pretty(g["date"].str), g["label"].str, g["event"].str].filter { !$0.isEmpty }.joined(separator: " · "))
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.jagBody(12)).foregroundStyle(Color.jagMute)
                     }
                     .padding(.vertical, 3).tag(g.path)
                     .contextMenu { Button("Delete Game", role: .destructive) { deleting = g } }
@@ -171,7 +178,7 @@ struct GamesView: View {
             }
             .frame(minWidth: 520, maxWidth: .infinity, maxHeight: .infinity)
         }
-        .navigationTitle("Games & Box Scores")
+        .jagPage("Games & Box Scores")
         .toolbar { Button { adding = true } label: { Label("New Game", systemImage: "plus") }.keyboardShortcut("n") }
         .sheet(isPresented: $adding) { GameEditor(doc: nil) { selection = $0 } }
         .confirmDelete("this game and its box score", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
@@ -196,9 +203,13 @@ struct GameEditor: View {
             Picker("Site", selection: field($d, "site")) { ForEach(["Home", "Away", "Neutral"], id: \.self) { Text($0).tag($0) } }
             TextField("Event or tournament", text: field($d, "event"))
             Picker("Played for", selection: field($d, "ctx")) { ForEach(["Jaguars", "High school"], id: \.self) { Text($0).tag($0) } }
+            Picker("Game type", selection: Binding(get: { Games.kind(d) }, set: { d["kind"] = .string($0) })) {
+                ForEach(Games.kinds, id: \.self) { Text($0).tag($0) }
+            }
+            .pickerStyle(.segmented)
         }
         .onAppear {
-            d = doc?.data ?? ["date": .string(Dates.today), "ctx": "Jaguars", "label": "", "opp": "", "site": "Home", "event": "",
+            d = doc?.data ?? ["date": .string(Dates.today), "ctx": "Jaguars", "kind": "Tournament", "label": "", "opp": "", "site": "Home", "event": "",
                               "us": 0, "them": 0, "box": [:]]
         }
     }
@@ -222,9 +233,9 @@ struct BoxScoreEditor: View {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .center, spacing: 20) {
                     VStack(alignment: .leading) {
-                        Text("Jaguars vs \(game["opp"]?.str ?? "")").font(.title.bold())
+                        Text("Jaguars vs \(game["opp"]?.str ?? "")").font(.jagDisplay(24))
                         Text([Dates.pretty(game["date"]?.str ?? ""), game["site"]?.str ?? "", game["event"]?.str ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.jagMute)
                     }
                     Spacer()
                     scoreStepper("Jaguars", "us")
@@ -235,7 +246,7 @@ struct BoxScoreEditor: View {
                     HStack {
                         Label("This game was scored live in the old app.", systemImage: "dot.radiowaves.left.and.right")
                         Button("Mark Final") { hub.update(path) { $0["live"] = false } }
-                    }.font(.callout).foregroundStyle(.secondary)
+                    }.font(.jagBody(13)).foregroundStyle(Color.jagMute)
                 }
                 Grid(alignment: .trailing, horizontalSpacing: 6, verticalSpacing: 6) {
                     GridRow {
@@ -244,7 +255,7 @@ struct BoxScoreEditor: View {
                         Text("PTS").frame(width: 40).foregroundStyle(Color.jagPink)
                         Text("")
                     }
-                    .font(.caption.bold()).foregroundStyle(.secondary)
+                    .font(.jagBody(11.5, weight: .bold)).foregroundStyle(Color.jagMute)
                     Divider()
                     ForEach(lines, id: \.pid) { l in
                         GridRow {
@@ -290,7 +301,7 @@ struct BoxScoreEditor: View {
 
     func scoreStepper(_ label: String, _ key: String) -> some View {
         VStack {
-            Text(label).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            Text(label).font(.jagBody(12)).foregroundStyle(Color.jagMute).lineLimit(1)
             TextField("0", value: Binding(get: { game[key]?.int ?? 0 }, set: { v in hub.update(path) { $0[key] = .n(max(0, v)) } }), format: .number)
                 .font(.system(size: 34, weight: .bold, design: .rounded)).multilineTextAlignment(.center)
                 .textFieldStyle(.plain).frame(width: 80)
@@ -318,7 +329,9 @@ struct BoxScoreEditor: View {
 
 struct StatsView: View {
     @EnvironmentObject var hub: HubStore
+    @EnvironmentObject var nav: Navigator
     @State private var ctx = "Jaguars"
+    @State private var kind = "Tournament"
     @State private var sort: KeyPath<Line, Double> = \Line.ppg
 
     struct Line: Identifiable {
@@ -332,7 +345,7 @@ struct StatsView: View {
 
     var lines: [Line] {
         var m: [String: Line] = [:]
-        for g in hub.list("games") where !g["live"].bool && (ctx == "All" || g["ctx"].str == ctx) {
+        for g in games {
             for (pid, l) in g["box"].object {
                 var t = m[pid] ?? Line(id: pid, name: hub.playerName(pid).isEmpty ? "Former player" : hub.playerName(pid))
                 t.gp += 1; t.pts += Box.pts(l); t.reb += Box.reb(l)
@@ -342,30 +355,58 @@ struct StatsView: View {
                 m[pid] = t
             }
         }
-        return m.values.sorted { $0[keyPath: sort] > $1[keyPath: sort] }
+        // Fill out the active roster so every player has a row, ready for stats.
+        if ctx != "High school" {
+            for p in hub.players where p["active"].bool && m[p.key] == nil { m[p.key] = Line(id: p.key, name: p["name"].str) }
+        }
+        return m.values.sorted { ($0[keyPath: sort], $0.gp, $1.name) > ($1[keyPath: sort], $1.gp, $0.name) }
+    }
+
+    var games: [Doc] {
+        hub.list("games").filter { !$0["live"].bool && (ctx == "All" || $0["ctx"].str == ctx) && (kind == "All" || Games.kind($0.data) == kind) }
     }
 
     var body: some View {
         let ls = lines
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                if ls.isEmpty {
-                    EmptyState(icon: "chart.bar.xaxis", title: "No stats yet", message: "Season stats add up from finished box scores.").frame(height: 360)
-                } else {
-                    HStack(alignment: .top, spacing: 14) {
-                        leader("Points", ls, \.ppg); leader("Rebounds", ls, \.rpg); leader("Assists", ls, \.apg); leader("Steals", ls, \.spg)
+                summary
+                if games.isEmpty {
+                    HStack(spacing: 12) {
+                        Image(systemName: "info.circle").foregroundStyle(Color.jagCyan)
+                        Text(kind == "Scrimmage"
+                             ? "No scrimmage box scores yet. Scrimmage stats stay separate from tournament stats."
+                             : "No \(kind == "All" ? "" : "tournament ")box scores yet. The roster is ready below; numbers fill in as you finish box scores in Games & Box Scores.")
+                            .font(.jagBody(13)).foregroundStyle(Color.jagMute)
+                        Spacer()
+                        Button { nav.section = .games } label: { Label("Games & Box Scores", systemImage: "sportscourt") }
+                            .buttonStyle(.jag(.jagCyan, prominent: false, compact: true))
                     }
-                    Card(title: "Per game", icon: "tablecells") {
+                    .jagCard(padding: 14, radius: 16)
+                }
+                if ls.isEmpty {
+                    EmptyState(icon: "chart.bar.xaxis", title: "No stats yet", message: "High school box scores will show here.").frame(height: 300)
+                } else {
+                    if !games.isEmpty {
+                        HStack(alignment: .top, spacing: 14) {
+                            leader("Points", ls, \.ppg); leader("Rebounds", ls, \.rpg); leader("Assists", ls, \.apg); leader("Steals", ls, \.spg)
+                        }
+                    }
+                    Card(title: "\(kind == "All" ? "All games" : kind + " stats") · per game", icon: "tablecells") {
                         Grid(alignment: .trailing, horizontalSpacing: 14, verticalSpacing: 8) {
                             GridRow {
                                 Text("Player").gridColumnAlignment(.leading)
                                 Text("GP"); sortHeader("PPG", \.ppg); sortHeader("RPG", \.rpg); sortHeader("APG", \.apg)
                                 sortHeader("SPG", \.spg); sortHeader("BPG", \.bpg); Text("FG%"); Text("3P%"); Text("FT%")
-                            }.font(.caption.bold()).foregroundStyle(.secondary)
+                            }.font(.jagBody(11.5, weight: .bold)).foregroundStyle(Color.jagMute)
                             Divider()
                             ForEach(ls) { l in
                                 GridRow {
-                                    Text(l.name).lineLimit(1)
+                                    HStack(spacing: 8) {
+                                        Text(hub.docs["players/" + l.id]?["num"]?.str.isEmpty == false ? "#" + (hub.docs["players/" + l.id]?["num"]?.str ?? "") : "")
+                                            .font(.jagNumber(13)).foregroundStyle(Color.jagMute).frame(width: 28, alignment: .leading)
+                                        Text(l.name).lineLimit(1).foregroundStyle(l.gp == 0 ? Color.jagMute : Color.jagInk)
+                                    }
                                     Text("\(l.gp)")
                                     Text(String(format: "%.1f", l.ppg)).bold().foregroundStyle(Color.jagPink)
                                     Text(String(format: "%.1f", l.rpg)); Text(String(format: "%.1f", l.apg))
@@ -379,15 +420,38 @@ struct StatsView: View {
             }
             .padding(20)
         }
-        .navigationTitle("Season Stats")
+        .jagPage("Season Stats", kind == "All" ? "All games" : kind + " games")
         .toolbar {
-            Picker("Games", selection: $ctx) { Text("Jaguars").tag("Jaguars"); Text("High school").tag("High school"); Text("All").tag("All") }
-                .pickerStyle(.segmented)
+            ToolbarItemGroup {
+                Picker("Game type", selection: $kind) { Text("Tournament").tag("Tournament"); Text("Scrimmage").tag("Scrimmage"); Text("All").tag("All") }
+                    .pickerStyle(.segmented).fixedSize()
+                Picker("Played for", selection: $ctx) { Text("Jaguars").tag("Jaguars"); Text("High school").tag("High school"); Text("All").tag("All") }
+            }
+        }
+    }
+
+    /// Record and scoring for the games in view, with tournament and scrimmage side by side.
+    var summary: some View {
+        func rec(_ gs: [Doc]) -> (String, String) {
+            let w = gs.filter { $0["us"].int > $0["them"].int }.count, l = gs.filter { $0["us"].int < $0["them"].int }.count
+            let pf = gs.isEmpty ? "—" : String(format: "%.1f", Double(gs.map { $0["us"].int }.reduce(0, +)) / Double(gs.count))
+            return ("\(w)-\(l)", pf)
+        }
+        let base = hub.list("games").filter { !$0["live"].bool && (ctx == "All" || $0["ctx"].str == ctx) }
+        let t = base.filter { Games.kind($0.data) == "Tournament" }, sc = base.filter { Games.kind($0.data) == "Scrimmage" }
+        let (tr, tp) = rec(t), (sr, sp) = rec(sc)
+        return HStack(spacing: 12) {
+            GlowStat(value: tr, label: "Tournament record", color: .jagGold).jagCard(padding: 14, radius: 18, accent: kind != "Scrimmage" ? .jagGold : nil)
+            GlowStat(value: tp, label: "Tournament pts / game", color: .jagPink).jagCard(padding: 14, radius: 18)
+            GlowStat(value: "\(t.count)", label: "Tournament games", color: .jagGold).jagCard(padding: 14, radius: 18)
+            GlowStat(value: sr, label: "Scrimmage record", color: .jagBlue).jagCard(padding: 14, radius: 18, accent: kind != "Tournament" ? .jagBlue : nil)
+            GlowStat(value: sp, label: "Scrimmage pts / game", color: .jagCyan).jagCard(padding: 14, radius: 18)
+            GlowStat(value: "\(sc.count)", label: "Scrimmages", color: .jagBlue).jagCard(padding: 14, radius: 18)
         }
     }
 
     func sortHeader(_ t: String, _ k: KeyPath<Line, Double>) -> some View {
-        Button(t) { sort = k }.buttonStyle(.plain).foregroundStyle(sort == k ? Color.jagPink : Color.secondary)
+        Button(t) { sort = k }.buttonStyle(.plain).foregroundStyle(sort == k ? Color.jagPink : Color.jagMute)
     }
 
     func leader(_ title: String, _ ls: [Line], _ k: KeyPath<Line, Double>) -> some View {

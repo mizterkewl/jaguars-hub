@@ -10,7 +10,7 @@ struct InboxView: View {
         HSplitView {
             List(selection: $inbox.openThread) {
                 if inbox.loaded && inbox.threads.isEmpty {
-                    Text("No conversations yet. Start one with the compose button.").foregroundStyle(.secondary)
+                    Text("No conversations yet. Start one with the compose button.").foregroundStyle(Color.jagMute)
                 }
                 ForEach(inbox.sortedThreads) { t in
                     let unread = inbox.unread[t.id] ?? 0
@@ -22,14 +22,14 @@ struct InboxView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack {
                                 Text(inbox.title(t)).fontWeight(unread > 0 ? .bold : .medium).lineLimit(1)
-                                if inbox.myMembership(t.id)?.muted == true { Image(systemName: "bell.slash").font(.caption).foregroundStyle(.secondary) }
+                                if inbox.myMembership(t.id)?.muted == true { Image(systemName: "bell.slash").font(.jagBody(12)).foregroundStyle(Color.jagMute) }
                                 Spacer()
-                                if let m = inbox.latest[t.id] { Text(m.created.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated))).font(.caption2).foregroundStyle(.secondary) }
+                                if let m = inbox.latest[t.id] { Text(m.created.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated))).font(.jagBody(10.5)).foregroundStyle(Color.jagMute) }
                             }
                             HStack {
-                                Text(preview(t)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                Text(preview(t)).font(.jagBody(12)).foregroundStyle(Color.jagMute).lineLimit(1)
                                 Spacer()
-                                if unread > 0 { Text("\(unread)").font(.caption2.bold()).padding(.horizontal, 6).padding(.vertical, 1).background(Color.jagPink, in: Capsule()).foregroundStyle(.white) }
+                                if unread > 0 { Text("\(unread)").font(.jagBody(10.5, weight: .bold)).padding(.horizontal, 6).padding(.vertical, 1).background(Color.jagPink, in: Capsule()).foregroundStyle(.white) }
                             }
                         }
                     }
@@ -47,7 +47,7 @@ struct InboxView: View {
             }
             .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
         }
-        .navigationTitle("Inbox")
+        .jagPage("Inbox")
         .toolbar {
             Menu {
                 Button("Direct Message…") { composing = .dm }
@@ -85,9 +85,9 @@ struct ThreadView: View {
         VStack(spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(inbox.title(thread)).font(.headline)
+                    Text(inbox.title(thread)).font(.jagBody(15, weight: .semibold))
                     Text(thread.kind == "group" ? "\(inbox.memberIDs(thread.id).count) members" + (thread.readonly ? " · announcements" : "") : "Direct message")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.jagBody(12)).foregroundStyle(Color.jagMute)
                 }
                 Spacer()
                 Button { Task { await inbox.toggleMute() } } label: {
@@ -129,12 +129,12 @@ struct ThreadView: View {
                 }
                 .padding(12)
             } else {
-                Text("Only coaches post in this announcements group.").font(.callout).foregroundStyle(.secondary).padding(12)
+                Text("Only coaches post in this announcements group.").font(.jagBody(13)).foregroundStyle(Color.jagMute).padding(12)
             }
         }
         .sheet(item: $reporting) { m in
             EditorSheet(title: "Report Message", saveTitle: "Send Report", onSave: { Task { await inbox.report(m.id, reason: reason) }; reason = "" }) {
-                Text(m.body).foregroundStyle(.secondary)
+                Text(m.body).foregroundStyle(Color.jagMute)
                 TextField("What's wrong with it?", text: $reason, axis: .vertical).lineLimit(2...4)
             }
         }
@@ -144,7 +144,7 @@ struct ThreadView: View {
     func bubble(_ m: InboxStore.Message, showName: Bool) -> some View {
         let mine = m.sender == inbox.me
         return VStack(alignment: mine ? .trailing : .leading, spacing: 2) {
-            if showName { Text(inbox.name(m.sender)).font(.caption.bold()).foregroundStyle(.secondary) }
+            if showName { Text(inbox.name(m.sender)).font(.jagBody(11.5, weight: .bold)).foregroundStyle(Color.jagMute) }
             Text(m.deleted ? "Message removed" : m.body)
                 .italic(m.deleted)
                 .textSelection(.enabled)
@@ -159,7 +159,7 @@ struct ThreadView: View {
                         if !mine { Button("Report…") { reporting = m } }
                     }
                 }
-            Text(m.created.formatted(date: .abbreviated, time: .shortened)).font(.caption2).foregroundStyle(.tertiary)
+            Text(m.created.formatted(date: .abbreviated, time: .shortened)).font(.jagBody(10.5)).foregroundStyle(.tertiary)
         }
         .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
         .padding(mine ? .leading : .trailing, 80)
@@ -189,7 +189,7 @@ struct PeoplePicker: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Text(mode == .dm ? "New Direct Message" : mode == .group ? "New Group" : "Edit Members").font(.headline).padding(.top, 16)
+            Text(mode == .dm ? "New Direct Message" : mode == .group ? "New Group" : "Edit Members").font(.jagBody(15, weight: .semibold)).padding(.top, 16)
             if mode == .group {
                 Form {
                     TextField("Group name", text: $title)

@@ -12,57 +12,59 @@ struct SignInView: View {
 
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Color(white: 0.05), Color(red: 0.08, green: 0.04, blue: 0.09)], startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea()
+            JagBackground()
             VStack(spacing: 18) {
-                Logo().frame(width: 96, height: 96)
+                Logo().frame(width: 104, height: 104).neon(.jagPink, radius: 22)
                 if hub.role == .pending { waiting } else { form }
             }
-            .padding(32)
-            .frame(width: 400)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18))
-            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.jagPink.opacity(0.6)))
-            .shadow(color: .jagPink.opacity(0.25), radius: 30)
+            .padding(30)
+            .frame(width: 410)
+            .background(Color(hex: 0x0F111A), in: RoundedRectangle(cornerRadius: 22))
+            .overlay(RoundedRectangle(cornerRadius: 22).stroke(Color.jagPink, lineWidth: 1))
+            .shadow(color: .jagPink.opacity(0.35), radius: 40)
         }
-        .environment(\.colorScheme, .dark)
     }
 
     var waiting: some View {
-        VStack(spacing: 12) {
-            Text("Almost in").font(.title.bold()).foregroundStyle(Color.jagPink)
+        VStack(spacing: 14) {
+            Text("ALMOST IN").font(.jagDisplay(24)).foregroundStyle(Color.jagPink).neon()
             Text("Your account (\(hub.email)) is waiting for Coach Steve to approve it. Once he does, click Check Again.")
-                .multilineTextAlignment(.center).foregroundStyle(.secondary)
+                .multilineTextAlignment(.center).foregroundStyle(Color.jagMute)
             Button {
                 busy = true; Task { await hub.determineRole(); busy = false; if hub.role == .pending { message = "Not approved yet." } }
             } label: { Text("Check Again").frame(maxWidth: .infinity) }
-                .buttonStyle(.borderedProminent).controlSize(.large).disabled(busy)
-            Button("Sign Out") { Task { await hub.signOut() } }.buttonStyle(.link)
-            Text(message).font(.callout).foregroundStyle(Color.jagGold).frame(minHeight: 18)
+                .buttonStyle(.jagProminent).disabled(busy)
+            Button { Task { await hub.signOut() } } label: { Text("Sign Out").frame(maxWidth: .infinity) }
+                .buttonStyle(.jag(.jagBlue, prominent: false))
+            Text(message).font(.jagBody(13)).foregroundStyle(Color.jagGold).frame(minHeight: 18)
         }
     }
 
     var form: some View {
         VStack(spacing: 12) {
-            Text(mode == .signIn ? "Jaguars Hub" : "Player Sign Up").font(.title.bold()).foregroundStyle(Color.jagPink)
+            Text(mode == .signIn ? "SIGN IN" : "PLAYER SIGN UP").font(.jagDisplay(24)).foregroundStyle(Color.jagPink).neon()
             Text(mode == .signIn
-                 ? "Coaches and players sign in here. Players see the Playbook and Inbox after Coach Steve approves them."
+                 ? "Players and coaches sign in here. Players see the Playbook after Coach Steve approves them."
                  : "Create your Jaguars account. Coach Steve approves every player before the Playbook opens.")
-                .multilineTextAlignment(.center).font(.callout).foregroundStyle(.secondary)
-            VStack(spacing: 8) {
-                if mode == .signUp { TextField("First and last name", text: $name) }
-                TextField("Email", text: $email).textContentType(.username)
-                SecureField("Password (8+ characters)", text: $password).textContentType(.password)
+                .multilineTextAlignment(.center).font(.jagBody(13.5)).foregroundStyle(Color.jagMute)
+            VStack(spacing: 10) {
+                if mode == .signUp { TextField("First and last name", text: $name).jagField() }
+                TextField("Email", text: $email).textContentType(.username).jagField()
+                SecureField("Password (8+ characters)", text: $password).textContentType(.password).jagField()
                     .onSubmit(go)
             }
-            .textFieldStyle(.roundedBorder).controlSize(.large)
+            .padding(.top, 4)
             Button(action: go) {
                 Text(mode == .signIn ? "Sign In" : "Create Account").frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent).controlSize(.large).keyboardShortcut(.defaultAction).disabled(busy)
-            Button(mode == .signIn ? "New player? Create an account" : "I already have an account") {
+            .buttonStyle(.jagProminent).keyboardShortcut(.defaultAction).disabled(busy)
+            Button {
                 mode = mode == .signIn ? .signUp : .signIn; message = ""
-            }.buttonStyle(.link)
-            Text(message).font(.callout).foregroundStyle(Color.jagGold).multilineTextAlignment(.center).frame(minHeight: 18)
+            } label: {
+                Text(mode == .signIn ? "New player? Create an account" : "I already have an account").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.jag(.jagBlue, prominent: false))
+            Text(message).font(.jagBody(13)).foregroundStyle(Color.jagGold).multilineTextAlignment(.center).frame(minHeight: 18)
         }
     }
 
@@ -95,6 +97,7 @@ struct Logo: View {
     var body: some View {
         if let img = NSImage(named: "jae-logo") {
             Image(nsImage: img).resizable().scaledToFit().clipShape(Circle())
+                .overlay(Circle().stroke(Color.jagPink.opacity(0.7), lineWidth: 1.5))
         } else {
             Image(systemName: "pawprint.circle.fill").resizable().scaledToFit().foregroundStyle(Color.jagPink)
         }
