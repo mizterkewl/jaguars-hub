@@ -1,0 +1,318 @@
+import SwiftUI
+
+// MARK: Home
+
+struct HomeView: View {
+    @EnvironmentObject var hub: HubStore
+    @EnvironmentObject var inbox: InboxStore
+    @EnvironmentObject var nav: Navigator
+
+    var upcoming: [Doc] {
+        hub.list("schedule").filter { $0.key != "_meta" && $0["date"].str >= Dates.today }
+            .sorted { ($0["date"].str, $0["start"].str) < ($1["date"].str, $1["start"].str) }
+    }
+    var openOrders: Int {
+        hub.list("orders").flatMap { $0["list"].array }.filter { !["Delivered", "Cancelled"].contains($0["status"]?.str ?? "") }.count
+    }
+    var pendingRegs: Int {
+        hub.list("registrations").flatMap { $0["kids"].array }.filter { ($0["status"]?.str ?? "pending") == "pending" }.count
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                HStack(spacing: 14) {
+                    Logo().frame(width: 56, height: 56)
+                    VStack(alignment: .leading) {
+                        Text("Jaguars Academy Elite").font(.largeTitle.bold())
+                        Text(Date().formatted(date: .complete, time: .omitted)).foregroundStyle(.secondary)
+                    }
+                }
+                HStack(spacing: 12) {
+                    stat("Players", "\(hub.players.filter { $0["active"].bool }.count)", .roster)
+                    stat("Games", "\(hub.list("games").count)", .games)
+                    stat("Unread", "\(inbox.totalUnread)", .inbox)
+                    stat("Open orders", "\(openOrders)", .orders)
+                    stat("New sign-ups", "\(pendingRegs)", .registrations)
+                }
+                HStack(alignment: .top, spacing: 14) {
+                    Card(title: "Coming up", icon: "calendar") {
+                        if upcoming.isEmpty { Text("Nothing on the schedule.").foregroundStyle(.secondary) }
+                        ForEach(upcoming.prefix(6)) { EventRow(e: $0) }
+                        Button("Open schedule") { nav.section = .schedule }.buttonStyle(.link)
+                    }
+                    Card(title: "Latest messages", icon: "bubble.left.and.bubble.right") {
+                        if inbox.sortedThreads.isEmpty { Text("No conversations yet.").foregroundStyle(.secondary) }
+                        ForEach(inbox.sortedThreads.prefix(5)) { t in
+                            Button { nav.section = .inbox; inbox.openThread = t.id } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(inbox.title(t)).fontWeight((inbox.unread[t.id] ?? 0) > 0 ? .bold : .regular)
+                                        Text(inbox.latest[t.id]?.body ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                    }
+                                    Spacer()
+                                    if let n = inbox.unread[t.id], n > 0 { Tag(text: "\(n)", color: .jagPink) }
+                                }.contentShape(Rectangle())
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                }
+                Card(title: "News & reminders", icon: "newspaper") {
+                    let items = (hub.list("news") + hub.list("reminders")).sorted { $0["created"].int > $1["created"].int }
+                    if items.isEmpty { Text("Nothing posted yet.").foregroundStyle(.secondary) }
+                    ForEach(items.prefix(5)) { d in
+                        HStack(alignment: .firstTextBaseline) {
+                            Tag(text: d["cat"].str.isEmpty ? "Update" : d["cat"].str, color: d["pinned"].bool ? .jagPink : .jagBlue)
+                            Text(d["title"].str).fontWeight(.medium)
+                            Spacer()
+                            Text(Dates.short(d["date"].str)).foregroundStyle(.secondary).font(.caption)
+                        }
+                    }
+                }
+            }
+            .padding(24)
+        }
+        .navigationTitle("Home")
+    }
+
+    func stat(_ label: String, _ value: String, _ to: Section) -> some View {
+        Button { nav.section = to } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(value).font(.system(size: 30, weight: .bold, design: .rounded)).foregroundStyle(Color.jagPink)
+                Text(label).font(.callout).foregroundStyle(.secondary)
+            }
+            .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+}
+
+// MARK: Schedule
+
+struct EventRow: View {
+    let e: Doc
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(spacing: 0) {
+                Text(Dates.day(e["date"].str)?.formatted(.dateTime.month(.abbreviated)) ?? "").font(.caption2.weight(.bold)).foregroundStyle(Color.jagPink)
+                Text(Dates.day(e["date"].str)?.formatted(.dateTime.day()) ?? "").font(.title3.bold())
+            }
+            .frame(width: 42)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack {
+                    Text(headline).fontWeight(.semibold)
+                    if !e["team"].str.isEmpty { Tag(text: e["team"].str) }
+                }
+                Text([timeRange, e["location"].str].filter { !$0.isEmpty }.joined(separator: " · "))
+                    .font(.caption).foregroundStyle(.secondary)
+                if !e["notes"].str.isEmpty { Text(e["notes"].str).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+            }
+            Spacer()
+        }
+    }
+    var headline: String {
+        let t = e["type"].str.isEmpty ? "Event" : e["type"].str
+        let opp = e["opp"].str
+        return opp.isEmpty ? t : "\(t) \(e["site"].str == "Away" ? "at" : "vs") \(opp)"
+    }
+    var timeRange: String {
+        [e["start"].str, e["end"].str].filter { !$0.isEmpty }.map(Dates.time).joined(separator: " – ")
+    }
+}
+
+struct ScheduleView: View {
+    @EnvironmentObject var hub: HubStore
+    @EnvironmentObject var nav: Navigator
+    @State private var showPast = false
+    @State private var typeFilter = "All"
+    @State private var editing: Doc?
+    @State private var adding = false
+    @State private var deleting: Doc?
+    static let types = ["Practice", "Game", "Tournament", "Scrimmage", "Team event"]
+
+    var events: [Doc] {
+        hub.list("schedule").filter { $0.key != "_meta" && !$0["date"].str.isEmpty }
+            .filter { showPast ? $0["date"].str < Dates.today : $0["date"].str >= Dates.today }
+            .filter { typeFilter == "All" || $0["type"].str == typeFilter }
+            .sorted { showPast ? $0["date"].str > $1["date"].str : ($0["date"].str, $0["start"].str) < ($1["date"].str, $1["start"].str) }
+    }
+
+    var body: some View {
+        List {
+            if events.isEmpty {
+                EmptyState(icon: "calendar", title: showPast ? "No past events" : "Nothing coming up",
+                           message: "Add practices, games and team events with the + button.")
+            }
+            ForEach(groupedByMonth, id: \.0) { month, items in
+                SwiftUI.Section(month) {
+                    ForEach(items) { e in
+                        EventRow(e: e)
+                            .padding(.vertical, 4)
+                            .contextMenu {
+                                Button("Edit…") { editing = e }
+                                if ["Game", "Tournament", "Scrimmage"].contains(e["type"].str) {
+                                    Button("Start Box Score") { startBox(e) }
+                                }
+                                Divider()
+                                Button("Delete", role: .destructive) { deleting = e }
+                            }
+                            .onTapGesture(count: 2) { editing = e }
+                    }
+                }
+            }
+        }
+        .navigationTitle("Schedule")
+        .toolbar {
+            ToolbarItemGroup {
+                Picker("Type", selection: $typeFilter) {
+                    Text("All types").tag("All")
+                    ForEach(Self.types, id: \.self) { Text($0).tag($0) }
+                }
+                Picker("When", selection: $showPast) {
+                    Text("Upcoming").tag(false); Text("Past").tag(true)
+                }.pickerStyle(.segmented)
+                Button { adding = true } label: { Label("Add Event", systemImage: "plus") }
+                    .keyboardShortcut("n")
+            }
+        }
+        .sheet(isPresented: $adding) { EventEditor(doc: nil) }
+        .sheet(item: $editing) { EventEditor(doc: $0) }
+        .confirmDelete("this event", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
+            if let d = deleting { hub.delete(d.path) }
+        }
+    }
+
+    var groupedByMonth: [(String, [Doc])] {
+        var out: [(String, [Doc])] = []
+        for e in events {
+            let m = Dates.day(e["date"].str)?.formatted(.dateTime.month(.wide).year()) ?? "Undated"
+            if let i = out.firstIndex(where: { $0.0 == m }) { out[i].1.append(e) } else { out.append((m, [e])) }
+        }
+        return out
+    }
+
+    func startBox(_ e: Doc) {
+        hub.add("games", ["date": e["date"], "ctx": "Jaguars", "label": e["team"], "opp": .string(e["opp"].str.isEmpty ? "TBA" : e["opp"].str),
+                          "site": .string(e["site"].str.isEmpty ? "Home" : e["site"].str), "event": "", "us": 0, "them": 0, "box": [:]])
+        nav.section = .games
+    }
+}
+
+struct EventEditor: View {
+    @EnvironmentObject var hub: HubStore
+    let doc: Doc?
+    @State private var d: JSON = [:]
+    @State private var repeatWeeks = 1
+
+    var body: some View {
+        EditorSheet(title: doc == nil ? "New Event" : "Edit Event", canSave: !d["date"].isNilOrEmpty, onSave: save) {
+            Picker("Type", selection: field($d, "type")) { ForEach(ScheduleView.types, id: \.self) { Text($0).tag($0) } }
+            DatePicker("Date", selection: dateField($d, "date"), displayedComponents: .date)
+            DatePicker("Starts", selection: timeField($d, "start"), displayedComponents: .hourAndMinute)
+            DatePicker("Ends", selection: timeField($d, "end"), displayedComponents: .hourAndMinute)
+            TextField("Location", text: field($d, "location"))
+            TextField("Team (e.g. 16U)", text: field($d, "team"))
+            if !["Practice", "Team event"].contains(d["type"]?.str ?? "") {
+                TextField("Opponent", text: field($d, "opp"))
+                Picker("Site", selection: field($d, "site")) { ForEach(["Home", "Away", "Neutral"], id: \.self) { Text($0).tag($0) } }
+            }
+            TextField("Notes", text: field($d, "notes"), axis: .vertical).lineLimit(2...5)
+            if doc == nil {
+                Stepper("Repeat weekly: \(repeatWeeks) week\(repeatWeeks == 1 ? "" : "s")", value: $repeatWeeks, in: 1...26)
+            }
+        }
+        .onAppear {
+            d = doc?.data ?? ["type": "Practice", "date": .string(Dates.today), "start": "18:00", "end": "19:30",
+                              "location": "", "team": "", "opp": "", "site": "Home", "notes": ""]
+        }
+    }
+
+    func save() {
+        if let doc { hub.save(doc.path, d); return }
+        let start = Dates.day(d["date"]?.str ?? "") ?? Date()
+        for w in 0..<repeatWeeks {
+            var x = d
+            if ["Practice", "Team event"].contains(x["type"]?.str ?? "") { x["opp"] = "" }
+            x["date"] = .string(Dates.iso.string(from: Calendar.current.date(byAdding: .day, value: 7 * w, to: start) ?? start))
+            hub.add("schedule", x)
+        }
+    }
+}
+
+extension Optional where Wrapped == JSON {
+    var isNilOrEmpty: Bool { (self?.str ?? "").isEmpty }
+}
+
+// MARK: Reminders
+
+struct RemindersView: View {
+    @EnvironmentObject var hub: HubStore
+    @State private var editing: Doc?
+    @State private var adding = false
+    @State private var deleting: Doc?
+    static let cats = ["College applications", "Financial aid", "Testing (SAT/ACT)", "Jaguars", "Other"]
+
+    var body: some View {
+        let items = hub.list("reminders").sorted { $0["date"].str < $1["date"].str }
+        List {
+            if items.isEmpty { EmptyState(icon: "bell", title: "No reminders", message: "Deadlines for college applications, testing and financial aid go here.") }
+            ForEach(items) { r in
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: r["date"].str < Dates.today ? "checkmark.circle" : "bell.badge")
+                        .foregroundStyle(r["date"].str < Dates.today ? Color.secondary : Color.jagPink)
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack { Text(r["title"].str).fontWeight(.semibold); Tag(text: r["cat"].str) }
+                        if !r["details"].str.isEmpty { Text(r["details"].str).foregroundStyle(.secondary) }
+                        if let u = URL(string: r["link"].str), !r["link"].str.isEmpty { Link(r["link"].str, destination: u).font(.caption).lineLimit(1) }
+                    }
+                    Spacer()
+                    Text(Dates.pretty(r["date"].str)).font(.callout).foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 4)
+                .contextMenu {
+                    Button("Edit…") { editing = r }
+                    Button("Delete", role: .destructive) { deleting = r }
+                }
+            }
+        }
+        .navigationTitle("Reminders")
+        .toolbar { Button { adding = true } label: { Label("Add Reminder", systemImage: "plus") }.keyboardShortcut("n") }
+        .sheet(isPresented: $adding) { SimplePostEditor(collection: "reminders", doc: nil, cats: Self.cats, bodyKey: "details") }
+        .sheet(item: $editing) { SimplePostEditor(collection: "reminders", doc: $0, cats: Self.cats, bodyKey: "details") }
+        .confirmDelete("this reminder", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
+            if let d = deleting { hub.delete(d.path) }
+        }
+    }
+}
+
+/// Editor shared by reminders and news posts.
+struct SimplePostEditor: View {
+    @EnvironmentObject var hub: HubStore
+    let collection: String
+    let doc: Doc?
+    let cats: [String]
+    let bodyKey: String
+    var news = false
+    @State private var d: JSON = [:]
+
+    var body: some View {
+        EditorSheet(title: doc == nil ? "New" : "Edit", canSave: !(d["title"]?.str ?? "").trimmingCharacters(in: .whitespaces).isEmpty,
+                    onSave: { if let doc { hub.save(doc.path, d) } else { hub.add(collection, d) } }) {
+            TextField("Title", text: field($d, "title"))
+            Picker("Category", selection: field($d, "cat")) { ForEach(cats, id: \.self) { Text($0).tag($0) } }
+            DatePicker(news ? "Date" : "Due", selection: dateField($d, "date"), displayedComponents: .date)
+            TextField(news ? "Post" : "Details", text: field($d, bodyKey), axis: .vertical).lineLimit(3...10)
+            TextField("Link (optional)", text: field($d, "link"))
+            if news {
+                Toggle("Pin to the top", isOn: boolField($d, "pinned"))
+                DatePicker("Hide after", selection: dateField($d, "expires"), displayedComponents: .date)
+            }
+        }
+        .onAppear {
+            d = doc?.data ?? ["title": "", "cat": .string(cats.first ?? ""), "date": .string(Dates.today), bodyKey: "", "link": "",
+                              "pid": "", "pinned": false, "expires": .string(Dates.iso.string(from: Date().addingTimeInterval(86400 * 30)))]
+            if !news { d["pinned"] = nil; d["expires"] = nil; if doc == nil { d["pid"] = nil } }
+        }
+    }
+}

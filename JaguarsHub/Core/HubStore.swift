@@ -1,0 +1,269 @@
+import Foundation
+import SwiftUI
+
+enum Role: String, Codable {
+    case unknown, signedOut, pending, player, coach
+    var isCoach: Bool { self == .coach }
+    var isMember: Bool { self == .coach || self == .player }
+}
+
+/// Team data (coach only), the playbook (coach and approved players) and the sign-in state.
+@MainActor
+final class HubStore: ObservableObject {
+    @Published private(set) var role: Role = .unknown
+    @Published private(set) var docs: [String: JSON] = [:]
+    @Published private(set) var plays: [String: JSON] = [:]
+    @Published private(set) var syncText = ""
+    @Published private(set) var lastSync: Date?
+    @Published var errorText: String?
+    @Published private(set) var email = ""
+    @Published private(set) var userID = ""
+
+    private var pending: [String: JSON] = [:]          // path -> data (.null = delete), not yet on the server
+    private var timer: Timer?
+    private let docsURL = AppPaths.dir.appendingPathComponent("team-data.json")
+    private let playsURL = AppPaths.dir.appendingPathComponent("playbook.json")
+    private let roleURL = AppPaths.dir.appendingPathComponent("role.txt")
+
+    init() {
+        MediaStore.importLegacy()
+        loadCache()
+    }
+
+    // MARK: Cache on disk
+
+    private struct Cache: Codable { var docs: [String: JSON]; var pending: [String: JSON] }
+
+    private func loadCache() {
+        let dec = JSONDecoder()
+        if let d = try? Data(contentsOf: docsURL), let c = try? dec.decode(Cache.self, from: d) {
+            docs = c.docs; pending = c.pending
+        } else if let d = try? Data(contentsOf: AppPaths.legacy.appendingPathComponent("team-data.json")),
+                  let o = try? dec.decode([String: JSON].self, from: d) {
+            docs = o["docs"]?.object ?? [:]            // carried over from the previous app
+        }
+        if let d = try? Data(contentsOf: playsURL), let p = try? dec.decode([String: JSON].self, from: d) { plays = p }
+        if let r = try? String(contentsOf: roleURL, encoding: .utf8), let v = Role(rawValue: r) { role = (v == .unknown ? .signedOut : v) }
+    }
+
+    private func saveDocs() {
+        let c = Cache(docs: docs, pending: pending), url = docsURL
+        Task.detached { if let d = try? JSONEncoder().encode(c) { try? d.write(to: url, options: .atomic) } }
+    }
+    private func savePlays() {
+        let p = plays, url = playsURL
+        Task.detached { if let d = try? JSONEncoder().encode(p) { try? d.write(to: url, options: .atomic) } }
+    }
+    private func setRole(_ r: Role) {
+        role = r
+        try? r.rawValue.write(to: roleURL, atomically: true, encoding: .utf8)
+    }
+
+    // MARK: Session
+
+    func start() async {
+        if await Supabase.shared.hasSession {
+            await determineRole()
+        } else {
+            setRole(.signedOut)
+        }
+    }
+
+    func determineRole() async {
+        do {
+            try await Supabase.shared.refresh()
+            let r = try await Supabase.shared.rpc("my_role").string ?? "pending"
+            email = await Supabase.shared.session?.email ?? ""
+            userID = await Supabase.shared.userID ?? ""
+            setRole(Role(rawValue: r) ?? .pending)
+            if role.isMember {
+                _ = try? await Supabase.shared.rpc("hub_register")
+                await sync()
+                startTimer()
+            }
+        } catch {
+            // Offline: keep the last known role and the saved copy.
+            if !(await Supabase.shared.hasSession) { setRole(.signedOut); return }
+            email = await Supabase.shared.session?.email ?? ""
+            userID = await Supabase.shared.userID ?? ""
+            if role == .unknown || role == .signedOut { setRole(.pending) }
+            syncText = "Offline. Showing the saved copy."
+            startTimer()
+        }
+    }
+
+    func signIn(email: String, password: String) async throws {
+        try await Supabase.shared.signIn(email: email, password: password)
+        await determineRole()
+    }
+
+    func signUp(name: String, email: String, password: String) async throws -> Bool {
+        let signedIn = try await Supabase.shared.signUp(name: name, email: email, password: password)
+        if signedIn { await determineRole() }
+        return signedIn
+    }
+
+    func signOut() async {
+        timer?.invalidate(); timer = nil
+        await Supabase.shared.signOut()
+        plays = [:]; savePlays()
+        email = ""; userID = ""
+        setRole(.signedOut)
+    }
+
+    private func startTimer() {
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
+            Task { @MainActor in await self?.sync(quiet: true) }
+        }
+    }
+
+    // MARK: Sync
+
+    private var syncing = false
+    func sync(quiet: Bool = false) async {
+        guard !syncing, role.isMember else { return }
+        syncing = true; defer { syncing = false }
+        if !quiet { syncText = "Syncing…" }
+        do {
+            if role.isCoach {
+                await flushPending()
+                let rows = try await Supabase.shared.selectAll("hub_docs", columns: "path,data")
+                var next: [String: JSON] = [:]
+                for r in rows { if let p = r["path"]?.string { next[p] = r["data"] ?? .null } }
+                if rows.isEmpty && !docs.isEmpty {
+                    // First native sign-in on a fresh project: this Mac seeds the server.
+                    for (p, v) in docs { pending[p] = v }
+                    await flushPending()
+                    next = docs
+                }
+                for (p, v) in pending { if v.isNull { next[p] = nil } else { next[p] = v } }
+                if next != docs { docs = next }
+                saveDocs()
+            }
+            let pb = try await Supabase.shared.selectAll("hub_playbook", columns: "id,data")
+            var np: [String: JSON] = [:]
+            for r in pb { if let id = r["id"]?.string { np[id] = r["data"] ?? .null } }
+            if np != plays { plays = np; savePlays() }
+            lastSync = Date()
+            syncText = pending.isEmpty ? "" : "\(pending.count) change(s) waiting to upload"
+        } catch {
+            syncText = "Offline. Changes are saved on this Mac."
+        }
+    }
+
+    private func flushPending() async {
+        guard !pending.isEmpty else { return }
+        let ups = pending.filter { !$0.value.isNull }, dels = pending.filter { $0.value.isNull }.map(\.key)
+        do {
+            let stamp = JSON.string(ISO8601DateFormatter().string(from: Date()))
+            let rows: [[String: JSON]] = ups.map { ["path": .string($0.key), "data": $0.value, "updated_at": stamp] }
+            for chunk in stride(from: 0, to: rows.count, by: 200) {
+                let part = Array(rows[chunk..<min(chunk + 200, rows.count)])
+                try await Supabase.shared.upsert("hub_docs", part)
+                for r in part { if let p = r["path"]?.string, pending[p] == ups[p] { pending[p] = nil } }
+            }
+            for p in dels {
+                try await Supabase.shared.delete("hub_docs", column: "path", equals: p)
+                if pending[p]?.isNull == true { pending[p] = nil }
+            }
+        } catch {
+            syncText = "Offline. Changes are saved on this Mac."
+        }
+        saveDocs()
+    }
+
+    // MARK: Reading
+
+    func list(_ collection: String) -> [Doc] {
+        let prefix = collection + "/"
+        return docs.compactMap { p, v in
+            guard p.hasPrefix(prefix), !p.dropFirst(prefix.count).contains("/") else { return nil }
+            return Doc(path: p, data: v)
+        }.sorted { $0.path < $1.path }
+    }
+    func doc(_ path: String) -> Doc? { docs[path].map { Doc(path: path, data: $0) } }
+
+    var players: [Doc] { list("players").sorted { $0["name"].str.localizedCaseInsensitiveCompare($1["name"].str) == .orderedAscending } }
+    func playerName(_ pid: String) -> String { docs["players/" + pid]?["name"]?.string ?? "" }
+
+    // MARK: Writing (coach)
+
+    func save(_ path: String, _ data: JSON?) {
+        guard role.isCoach else { errorText = "Only the coach can make changes."; return }
+        docs[path] = data
+        pending[path] = data ?? .null
+        saveDocs()
+        flushTask?.cancel()
+        flushTask = Task {
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            guard !Task.isCancelled else { return }
+            await flushPending()
+            syncText = pending.isEmpty ? "" : "\(pending.count) change(s) waiting to upload"
+        }
+    }
+    private var flushTask: Task<Void, Never>?
+
+    @discardableResult
+    func add(_ collection: String, _ data: JSON) -> String {
+        let id = IDs.record()
+        var d = data
+        if d["created"] == nil { d["created"] = .now }
+        save("\(collection)/\(id)", d)
+        return id
+    }
+
+    func update(_ path: String, _ change: (inout JSON) -> Void) {
+        var d = docs[path] ?? [:]
+        change(&d)
+        save(path, d)
+    }
+
+    func delete(_ path: String) { save(path, nil) }
+
+    // MARK: Playbook
+
+    func savePlay(_ id: String, _ data: JSON) async throws {
+        guard role.isCoach else { throw SupabaseError(message: "Only the coach can edit plays.") }
+        try await Supabase.shared.upsert("hub_playbook", [["id": .string(id), "data": data,
+                                                            "updated_at": .string(ISO8601DateFormatter().string(from: Date()))]])
+        plays[id] = data; savePlays()
+    }
+
+    func deletePlay(_ id: String) async throws {
+        guard role.isCoach else { throw SupabaseError(message: "Only the coach can edit plays.") }
+        let files = Playbook.files(of: plays[id] ?? .null).compactMap { $0["id"]?.string }
+        try await Supabase.shared.delete("hub_playbook", column: "id", equals: id)
+        plays[id] = nil; savePlays()
+        for f in files { await MediaStore.shared.remove(f) }
+    }
+
+    // MARK: Player accounts
+
+    struct Signup: Identifiable, Hashable {
+        let id: String, name: String, email: String, role: String, created: Date?
+    }
+
+    func signups() async throws -> [Signup] {
+        let r = try await Supabase.shared.rpc("coach_signups")
+        return r.array.map {
+            Signup(id: $0["id"]?.str ?? "", name: $0["full_name"]?.string ?? "No name", email: $0["email"]?.str ?? "",
+                   role: $0["role"]?.str ?? "", created: Dates.parseISO($0["created_at"]?.str ?? ""))
+        }
+    }
+
+    func setPlayer(_ uid: String, approve: Bool) async throws {
+        try await Supabase.shared.rpc("coach_set_player", ["uid": .string(uid), "approve": .bool(approve)])
+    }
+}
+
+enum Playbook {
+    static let categories = ["Offense", "Defense", "Inbounds", "Press break", "Special"]
+    static func files(of p: JSON) -> [JSON] {
+        var seen = Set<String>(), out: [JSON] = []
+        for f in (p["files"]?.array ?? []) + (p["media"].map { [$0] } ?? []) {
+            if let id = f["id"]?.string, !seen.contains(id) { seen.insert(id); out.append(f) }
+        }
+        return out
+    }
+}
