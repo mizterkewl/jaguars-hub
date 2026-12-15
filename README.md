@@ -2,10 +2,19 @@
 
 Native Mac app (SwiftUI) for Jaguars Academy Elite Inc. One app for the coach and the players.
 
-- **Coach:** Home, Schedule, Reminders, Roster, Games & Box Scores, Season Stats, Gallery, News, Store & Orders, Registrations, Playbook, Inbox, Player Accounts.
+- **Coach:** Home, Schedule, Reminders, Roster, Games & Box Scores, Season Stats, High School Stats, Gallery, News, Store & Orders, Registrations, Playbook, Inbox, Player Accounts.
 - **Players:** Playbook and Inbox, after the coach approves their account.
 
 Data lives in the team's Supabase project (`hub_docs`, `hub_playbook`, and the `hub_*` inbox tables), with a copy cached on each Mac in `~/Library/Application Support/Jaguars Hub` so the app works offline.
+
+## Download
+
+**[Download the latest Jaguars Hub for Mac](https://github.com/mizterkewl/jaguars-hub/releases/latest)**. Get the `.zip` under **Assets**. It runs on Apple Silicon and Intel Macs with macOS 13 Ventura or newer.
+
+1. Open the downloaded zip to unpack **Jaguars Hub.app**, then drag it into **Applications**.
+2. The first time only, **right-click** the app, choose **Open**, then click **Open** again. The app isn't notarized by Apple, so a plain double-click is blocked the first time.
+   - If macOS still refuses, open **System Settings > Privacy & Security** and click **Open Anyway** next to Jaguars Hub.
+3. Sign in with your Jaguars Hub account. Players see Playbook and Inbox once the coach approves them.
 
 ## Build
 
@@ -26,8 +35,8 @@ The app ends up at `build/Build/Products/Release/Jaguars Hub.app`.
 | --- | --- |
 | `JaguarsHub/App` | App entry, menus, sidebar, sign-in |
 | `JaguarsHub/Core` | Supabase client, team data store, inbox, photo/video cache |
-| `JaguarsHub/Views` | One file per area: schedule, team, media, playbook, inbox |
-| `JaguarsHub/Resources` | App icon and logo |
+| `JaguarsHub/Views` | One file per area: schedule, team, high school stats, store, media, playbook, inbox, Home sections |
+| `JaguarsHub/Resources` | App icon, logo and bundled fonts (SIL Open Font License) |
 
 Files added to `JaguarsHub/` are picked up by Xcode automatically.
 
