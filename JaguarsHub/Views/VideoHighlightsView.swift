@@ -15,7 +15,7 @@ struct VideoHighlightsSection: View {
     @State private var player = "All"
 
     var all: [Doc] {
-        hub.list("videos")
+        (hub.list("videos") + hub.list("gallery").filter { $0["kind"].str == "video" })
             .filter { pid == nil || $0["pid"].str == pid }
             .sorted { ($0["date"].str, $0["created"].int) > ($1["date"].str, $1["created"].int) }
     }
@@ -60,8 +60,10 @@ struct VideoHighlightsSection: View {
                                 .contextMenu {
                                     Button("Edit…") { editing = v }
                                     if !v["link"].str.isEmpty, let u = URL(string: v["link"].str) { Link("Open Link", destination: u) }
-                                    Divider()
-                                    Button("Delete", role: .destructive) { deleting = v }
+                                    if v.collection == "videos" {
+                                        Divider()
+                                        Button("Delete", role: .destructive) { deleting = v }
+                                    }
                                 }
                         }
                     }
@@ -155,7 +157,7 @@ struct VideoCard: View {
             }
             .frame(width: width, height: width * 9 / 16)
             VStack(alignment: .leading, spacing: 6) {
-                Text(v["title"].str.isEmpty ? "Highlight" : v["title"].str).font(.jagBody(14, weight: .bold)).foregroundStyle(.white).lineLimit(1)
+                Text(VideoLinks.title(v)).font(.jagBody(14, weight: .bold)).foregroundStyle(.white).lineLimit(1)
                 HStack(spacing: 6) {
                     if showPlayer, let p {
                         Avatar(name: p["name"].str, photo: p["photo"].str, size: 20)
@@ -202,6 +204,12 @@ struct VideoCard: View {
 }
 
 enum VideoLinks {
+    /// Highlights have a title; Gallery videos have a caption.
+    static func title(_ v: Doc) -> String {
+        let t = v.collection == "gallery" ? v["caption"].str : v["title"].str
+        return t.isEmpty ? (v.collection == "gallery" ? "Jaguars video" : "Highlight") : t
+    }
+
     static func youTubeID(_ link: String) -> String? {
         guard let u = URL(string: link), let host = u.host?.lowercased() else { return nil }
         if host.contains("youtu.be") { return u.pathComponents.dropFirst().first }
@@ -234,7 +242,7 @@ struct VideoPlayerSheet: View {
             HStack(spacing: 10) {
                 if let p = hub.doc("players/" + v["pid"].str) { Avatar(name: p["name"].str, photo: p["photo"].str, size: 30) }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(v["title"].str).font(.jagBody(15, weight: .bold))
+                    Text(VideoLinks.title(v)).font(.jagBody(15, weight: .bold))
                     let sub = [hub.playerName(v["pid"].str), Dates.pretty(v["date"].str), v["desc"].str].filter { !$0.isEmpty }.joined(separator: " · ")
                     if !sub.isEmpty { Text(sub).font(.jagBody(12)).foregroundStyle(Color.jagMute).lineLimit(2) }
                 }
@@ -255,18 +263,32 @@ struct VideoEditor: View {
     @State private var picking = false
     @State private var uploading = false
 
+    var isGallery: Bool { doc?.collection == "gallery" }
+
     var hasVideo: Bool { !(d["asset"]?.str ?? "").isEmpty || URL(string: d["link"]?.str ?? "")?.host != nil }
 
     var body: some View {
         EditorSheet(title: doc == nil ? "New Highlight" : "Edit Highlight", canSave: hasVideo && !uploading,
                     onSave: {
+                        if let doc, doc.collection == "gallery" {
+                            var g = doc.data
+                            g["caption"] = d["title"] ?? ""; g["pid"] = d["pid"] ?? ""; g["date"] = d["date"] ?? g["date"] ?? ""
+                            hub.save(doc.path, g); return
+                        }
                         if source == "Link" { d["asset"] = "" } else { d["link"] = "" }
                         if (d["title"]?.str ?? "").isEmpty { d["title"] = .string(hub.playerName(d["pid"]?.str ?? "").isEmpty ? "Highlight" : "\(hub.playerName(d["pid"]?.str ?? "")) highlights") }
                         if let doc { hub.save(doc.path, d) } else { hub.add("videos", d) }
                     }) {
-            Picker("Video", selection: $source) { Text("Upload a clip").tag("Upload"); Text("Paste a link").tag("Link") }
-                .pickerStyle(.segmented)
-            if source == "Upload" {
+            if !isGallery {
+                Picker("Video", selection: $source) { Text("Upload a clip").tag("Upload"); Text("Paste a link").tag("Link") }
+                    .pickerStyle(.segmented)
+            }
+            if isGallery {
+                HStack(spacing: 12) {
+                    MediaImage(id: d["asset"]?.str ?? "").frame(width: 120, height: 68).clipShape(RoundedRectangle(cornerRadius: 8))
+                    Text("From the Gallery").font(.jagBody(12.5)).foregroundStyle(Color.jagMute)
+                }
+            } else if source == "Upload" {
                 HStack {
                     if !(d["asset"]?.str ?? "").isEmpty {
                         MediaImage(id: d["asset"]?.str ?? "").frame(width: 120, height: 68).clipShape(RoundedRectangle(cornerRadius: 8))
@@ -289,8 +311,10 @@ struct VideoEditor: View {
                 ForEach(hub.players) { Text($0["name"].str).tag($0.key) }
             }
             DatePicker("Date", selection: dateField($d, "date"), displayedComponents: .date)
-            LabeledContent("Notes") {
-                TextField("Notes", text: field($d, "desc"), prompt: Text("Optional")).labelsHidden().multilineTextAlignment(.trailing)
+            if !isGallery {
+                LabeledContent("Notes") {
+                    TextField("Notes", text: field($d, "desc"), prompt: Text("Optional")).labelsHidden().multilineTextAlignment(.trailing)
+                }
             }
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.movie]) { r in
@@ -306,6 +330,11 @@ struct VideoEditor: View {
             }
         }
         .onAppear {
+            if let doc, doc.collection == "gallery" {
+                d = ["title": .string(doc["caption"].str), "pid": .string(doc["pid"].str), "asset": .string(doc["asset"].str),
+                     "date": .string(doc["date"].str), "desc": "", "link": ""]
+                source = "Upload"; return
+            }
             d = doc?.data ?? ["title": "", "pid": .string(pid ?? ""), "asset": "", "link": "", "date": .string(Dates.today), "desc": "", "ctx": "Jaguars"]
             source = (doc?["asset"].str ?? "").isEmpty && !(doc?["link"].str ?? "").isEmpty ? "Link" : "Upload"
         }
