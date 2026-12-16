@@ -155,15 +155,34 @@ extension Color {
 }
 
 extension EnvironmentValues {
-    /// True on an iPhone (or a narrow iPad window): layouts that sit side by side on the Mac stack instead.
-    var isCompact: Bool {
+    /// True when the page area is narrow (iPhone, iPhone Duo beside the sidebar, iPad split screen):
+    /// layouts that sit side by side on the Mac stack instead. Set from the page's measured width.
+    @Entry var isCompact = false
+}
+
+extension View {
+    /// Measures this area's width and marks it compact when it's too narrow for the Mac layout.
+    @ViewBuilder func compactWhenNarrow(below limit: CGFloat = 700) -> some View {
         #if os(iOS)
-        horizontalSizeClass == .compact
+        modifier(CompactWhenNarrow(limit: limit))
         #else
-        false
+        self
         #endif
     }
 }
+
+#if os(iOS)
+private struct CompactWhenNarrow: ViewModifier {
+    let limit: CGFloat
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @State private var width: CGFloat = 0
+    func body(content: Content) -> some View {
+        content
+            .environment(\.isCompact, sizeClass == .compact || (width > 0 && width < limit))
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+}
+#endif
 
 /// A row on the Mac and iPad; a column on iPhone.
 struct AdaptiveStack<Content: View>: View {
@@ -223,7 +242,7 @@ extension View {
     /// Inside a vertical ScrollView on iPhone/iPad: never grow wider than the screen.
     @ViewBuilder func fitScreenWidth() -> some View {
         #if os(iOS)
-        containerRelativeFrame(.horizontal, alignment: .leading)
+        ClampToOfferedWidth { self }
         #else
         self
         #endif
@@ -239,15 +258,42 @@ extension View {
     func pagePadding() -> some View { modifier(PagePadding()) }
 }
 
-extension Platform {
-    /// An iPhone (not an iPad, not a Mac).
-    static var isPhone: Bool {
+
+/// Makes its child exactly as wide as the space offered (the scroll view's safe width), never wider.
+/// Unlike the screen width, this respects side insets such as the iPhone Duo's status strip.
+struct ClampToOfferedWidth: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let v = subviews.first else { return .zero }
+        let w = proposal.width ?? v.sizeThatFits(.unspecified).width
+        return CGSize(width: w, height: v.sizeThatFits(ProposedViewSize(width: w, height: nil)).height)
+    }
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: b.origin, proposal: ProposedViewSize(width: b.width, height: nil))
+    }
+}
+
+extension View {
+    /// iPhone Duo (open) and iPad: let the page run to the right edge instead of stopping at the
+    /// status-bar strip's inset, which only holds the clock in the top corner there. On a narrow
+    /// screen (the Duo's closed screen) the strip also holds the Back button, so the inset stays.
+    @ViewBuilder func fullWidthBesideStatusStrip() -> some View {
         #if os(iOS)
-        UIDevice.current.userInterfaceIdiom == .phone
+        modifier(FullWidthBesideStatusStrip())
         #else
-        false
+        self
         #endif
     }
-    /// Smallest tile width for an adaptive grid: the Mac/iPad value, or a narrower one on iPhone.
-    static func gridMin(_ regular: CGFloat, phone: CGFloat) -> CGFloat { isPhone ? phone : regular }
 }
+
+#if os(iOS)
+private struct FullWidthBesideStatusStrip: ViewModifier {
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    func body(content: Content) -> some View {
+        if sizeClass == .regular {
+            content.ignoresSafeArea(.container, edges: .trailing)
+        } else {
+            content
+        }
+    }
+}
+#endif

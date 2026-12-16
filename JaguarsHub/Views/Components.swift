@@ -201,11 +201,12 @@ struct StatBoard: Identifiable {
 
 /// Top-3 leaderboards side by side, used on Season Stats and on Home.
 struct StatsLeaders: View {
+    @Environment(\.isCompact) private var compact
     let boards: [StatBoard]
     var minWidth: CGFloat = 200
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: Platform.isPhone ? 280 : minWidth), spacing: 12)], alignment: .leading, spacing: 12) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: compact ? 280 : minWidth), spacing: 12)], alignment: .leading, spacing: 12) {
             ForEach(boards) { board($0) }
         }
     }

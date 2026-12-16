@@ -66,6 +66,7 @@ struct ProductImage: View {
 }
 
 struct OrdersView: View {
+    @Environment(\.isCompact) private var compact
     @EnvironmentObject var hub: HubStore
     @State private var filter = "Open"
     @State private var newRequest = false
@@ -118,8 +119,8 @@ struct OrdersView: View {
             }
             VStack(alignment: .leading, spacing: 8) {
                 Kicker(text: "Official team gear", color: .jagCyan)
-                Text("REP THE JAGUARS").font(.jagDisplay(Platform.isPhone ? 24 : 30)).foregroundStyle(.white).neon(.jagPink, radius: 14)
-                if !Platform.isPhone {
+                Text("REP THE JAGUARS").font(.jagDisplay(compact ? 24 : 30)).foregroundStyle(.white).neon(.jagPink, radius: 14)
+                if !compact {
                     Text("Official Jaguars Academy Elite gear in pink, blue and black. Families send order requests from jaguarshq.com; track and confirm them here.")
                         .font(.jagBody(13.5)).foregroundStyle(Color.jagMute).fixedSize(horizontal: false, vertical: true)
                 }
@@ -250,7 +251,7 @@ struct OrdersView: View {
         HomeSection(title: "Team Gear", icon: "tshirt.fill", color: .jagGold) {
             Text("\(Store.products.count) items · same lineup and prices as jaguarshq.com").font(.jagBody(12)).foregroundStyle(Color.jagMute)
         } content: {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: Platform.gridMin(210, phone: 150)), spacing: 14)], spacing: 14) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: (compact ? 150 : 210)), spacing: 14)], spacing: 14) {
                 ForEach(Store.products) { p in productCard(p) }
             }
             Text("Model photos are AI-generated previews made from the team's designs, so real gear may look slightly different.")

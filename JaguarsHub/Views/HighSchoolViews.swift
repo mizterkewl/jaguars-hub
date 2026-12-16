@@ -4,6 +4,7 @@ import SwiftUI
 /// { msg, links: [url], checked: ms, seasons: { "2026-27": { team, gp, pts, reb, ast, fgm, tpm, ftm, fta, src, url, updated } } }.
 /// `hsstats/_log` holds the last automatic check: { ran: ms, summary }.
 struct HighSchoolStatsView: View {
+    @Environment(\.isCompact) private var compact
     @EnvironmentObject var hub: HubStore
     @State private var editing: SeasonEdit?
     @State private var showInactive = false
@@ -23,9 +24,9 @@ struct HighSchoolStatsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 // iPhone: the detailed sync log is left out to keep the page easy to read
-                if !Platform.isPhone, let log, !log["summary"].str.isEmpty { checkCard(log) }
+                if !compact, let log, !log["summary"].str.isEmpty { checkCard(log) }
                 leaders
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: Platform.gridMin(420, phone: 300)), spacing: 14)], spacing: 14) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: (compact ? 300 : 420)), spacing: 14)], spacing: 14) {
                     ForEach(players) { playerCard($0) }
                 }
             }

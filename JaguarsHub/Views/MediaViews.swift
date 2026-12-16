@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 // MARK: Gallery
 
 struct GalleryView: View {
+    @Environment(\.isCompact) private var compact
     @EnvironmentObject var hub: HubStore
     @State private var viewing: Doc?
     @State private var picking = false
@@ -23,14 +24,14 @@ struct GalleryView: View {
     var body: some View {
         ScrollView {
             if items.isEmpty { EmptyState(icon: "photo.on.rectangle", title: "No photos yet", message: "Add photos and videos with + or drag them here.").frame(height: 400) }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: Platform.gridMin(170, phone: 110)), spacing: 8)], spacing: 8) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: (compact ? 110 : 170)), spacing: 8)], spacing: 8) {
                 ForEach(items) { g in
                     MediaImage(id: g["asset"].str)
-                        .frame(minWidth: Platform.isPhone ? 0 : 170, maxWidth: .infinity, minHeight: Platform.isPhone ? 120 : 150, maxHeight: Platform.isPhone ? 120 : 150)
+                        .frame(minWidth: compact ? 0 : 170, maxWidth: .infinity, minHeight: compact ? 120 : 150, maxHeight: compact ? 120 : 150)
                         .clipped()
                         .overlay(alignment: .bottomLeading) {
                             let cap = g["caption"].str.isEmpty ? g["title"].str : g["caption"].str
-                            if !cap.isEmpty && !Platform.isPhone {
+                            if !cap.isEmpty && !compact {
                                 Text(cap).font(.jagBody(12)).lineLimit(1).padding(6).frame(maxWidth: .infinity, alignment: .leading)
                                     .background(.black.opacity(0.55)).foregroundStyle(.white)
                             }
@@ -50,7 +51,7 @@ struct GalleryView: View {
                         .contextMenu { Button("Delete", role: .destructive) { remove([g]) } }
                 }
             }
-            .padding(Platform.isPhone ? 8 : 12)
+            .padding(compact ? 8 : 12)
             .fitScreenWidth()
         }
         .overlay { if dropping { RoundedRectangle(cornerRadius: 12).stroke(Color.jagPink, lineWidth: 3).padding(4) } }
@@ -284,6 +285,7 @@ struct NewsView: View {
 
 /// One story in full: photos, the whole text, its link and more stories to read next.
 struct NewsArticleView: View {
+    @Environment(\.isCompact) private var compact
     @EnvironmentObject var hub: HubStore
     let doc: Doc
     let others: [Doc]
@@ -338,7 +340,7 @@ struct NewsArticleView: View {
                 if !others.isEmpty {
                     Divider().padding(.vertical, 6)
                     Kicker(text: "More news")
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: Platform.gridMin(200, phone: 150)), spacing: 12)], spacing: 12) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: (compact ? 150 : 200)), spacing: 12)], spacing: 12) {
                         ForEach(others.prefix(6)) { o in card(o) }
                     }
                 }

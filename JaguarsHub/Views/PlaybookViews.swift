@@ -255,6 +255,7 @@ struct PlayDetail: View {
 // MARK: Editor (coach)
 
 struct PlayEditor: View {
+    @Environment(\.isCompact) private var compact
     @EnvironmentObject var hub: HubStore
     @Environment(\.dismiss) var dismiss
     let id: String
@@ -348,7 +349,7 @@ struct PlayEditor: View {
             VStack(alignment: .leading, spacing: 10) {
                 let files = draft["files"]?.array ?? []
                 if files.isEmpty { Text("Add a video or photos for this play.").foregroundStyle(Color.jagMute) }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: Platform.gridMin(200, phone: 150)))], spacing: 10) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: (compact ? 150 : 200)))], spacing: 10) {
                     ForEach(Array(files.enumerated()), id: \.offset) { i, f in
                         MediaImage(id: f["id"]?.str ?? "").frame(height: 140).clipShape(RoundedRectangle(cornerRadius: 8))
                             .overlay(alignment: .topTrailing) {

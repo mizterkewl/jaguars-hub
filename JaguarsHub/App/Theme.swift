@@ -82,7 +82,8 @@ extension View {
 
     /// Page chrome: Bungee title in the toolbar, the night-court background, list backgrounds cleared.
     func jagPage(_ title: String, _ subtitle: String = "") -> some View {
-        self.navigationTitle(title)
+        self.fullWidthBesideStatusStrip()
+            .navigationTitle(title)
             .scrollContentBackground(.hidden)
             .background(JagBackground())
             #if os(iOS)

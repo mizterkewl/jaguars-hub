@@ -59,7 +59,9 @@ struct MainView: View {
 
     var body: some View {
         #if os(iOS)
-        NavigationSplitView(preferredCompactColumn: $column) { sidebar } detail: { detailStack }
+        NavigationSplitView(preferredCompactColumn: $column) {
+            sidebar.navigationSplitViewColumnWidth(min: 230, ideal: 270, max: 300)
+        } detail: { detailStack }
         #else
         NavigationSplitView { sidebar } detail: { detailStack }
         #endif
@@ -69,6 +71,7 @@ struct MainView: View {
         NavigationStack {
             detail(nav.section ?? Section.visible(for: hub.role).first ?? .playbook)
         }
+        .compactWhenNarrow()
     }
 
     var sidebar: some View {
@@ -78,7 +81,7 @@ struct MainView: View {
                         HStack(spacing: 10) {
                             Logo().frame(width: 38, height: 38).neon(.jagPink, radius: 10)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("JAGUARS").font(.jagDisplay(15)).foregroundStyle(Color.jagInk)
+                                Text("JAGUARS").font(.jagDisplay(15)).foregroundStyle(Color.jagInk).neon(.jagPink, radius: 8)
                                 Kicker(text: "Academy Elite", color: .jagPink)
                             }
                         }
@@ -112,21 +115,33 @@ struct MainView: View {
             #endif
         } label: {
             HStack(spacing: 11) {
-                Image(systemName: s.icon).font(.system(size: 15, weight: .medium)).frame(width: 22)
-                    .foregroundStyle(on ? Color.jagPink : Color.jagMute)
+                // Website menu look: the current item's icon sits in a glowing pink-to-purple pill.
+                Image(systemName: s.icon).font(.system(size: 14, weight: on ? .semibold : .medium))
+                    .foregroundStyle(on ? Color.white : Color.jagMute)
+                    .frame(width: 32, height: 24)
+                    .background {
+                        if on {
+                            Capsule().fill(LinearGradient(colors: [Color.jagPink, Color(hex: 0xB06BFF)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                .shadow(color: Color.jagPink.opacity(0.55), radius: 8)
+                        }
+                    }
                 Text(s.title).font(.jagBody(14, weight: on ? .semibold : .regular))
+                    .foregroundStyle(on ? Color.white : Color.jagInk.opacity(0.88))
+                    .shadow(color: on ? Color.jagPink.opacity(0.7) : .clear, radius: 6)
+                    .lineLimit(1).minimumScaleFactor(0.85)
                 Spacer()
                 if unread > 0 {
                     Text("\(unread)").font(.jagBody(11, weight: .bold)).padding(.horizontal, 7).padding(.vertical, 2)
                         .background(Color.jagPink, in: Capsule()).neon(.jagPink, radius: 6)
                 }
             }
-            .padding(.horizontal, 12).frame(height: 38)
+            .padding(.horizontal, 8).frame(height: 40)
             .background {
                 if on {
                     RoundedRectangle(cornerRadius: 12)
                         .fill(LinearGradient(colors: [Color.jagPink.opacity(0.26), Color.jagBlue.opacity(0.15)], startPoint: .leading, endPoint: .trailing))
                         .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.jagPink.opacity(0.4)))
+                        .shadow(color: Color.jagPink.opacity(0.28), radius: 10)
                 }
             }
             .contentShape(Rectangle())

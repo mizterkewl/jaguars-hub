@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 // MARK: Roster
 
 struct RosterView: View {
+    @Environment(\.isCompact) private var compact
     @EnvironmentObject var hub: HubStore
     @State private var showInactive = false
     @State private var search = ""
@@ -21,7 +22,7 @@ struct RosterView: View {
             if players.isEmpty {
                 EmptyState(icon: "person.3", title: "No players", message: "Add players with the + button.").frame(height: 400)
             }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: Platform.gridMin(220, phone: 160)), spacing: 14)], spacing: 14) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: (compact ? 160 : 220)), spacing: 14)], spacing: 14) {
                 ForEach(players) { p in
                     PlayerCard(p: p)
                         .opacity(p["active"].bool ? 1 : 0.5)
@@ -329,6 +330,7 @@ struct BoxScoreEditor: View {
 // MARK: Season stats
 
 struct StatsView: View {
+    @Environment(\.isCompact) private var compact
     @EnvironmentObject var hub: HubStore
     @EnvironmentObject var nav: Navigator
     @State private var ctx = "Jaguars"
@@ -373,7 +375,7 @@ struct StatsView: View {
         let ls = lines
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                if games.isEmpty && !Platform.isPhone { noGamesCard }
+                if games.isEmpty && !compact { noGamesCard }
                 leaders(ls)
                 HomeSection(title: "Stats Leaders", icon: "trophy.fill", color: .jagGold) {
                     Text(kind == "All" ? "All games" : kind + " games").font(.jagBody(12)).foregroundStyle(Color.jagMute)
@@ -384,7 +386,7 @@ struct StatsView: View {
                 if ls.isEmpty {
                     EmptyState(icon: "chart.bar.xaxis", title: "No stats yet", message: "High school box scores will show here.").frame(height: 300)
                 } else {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: Platform.gridMin(420, phone: 300)), spacing: 14)], spacing: 14) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: (compact ? 300 : 420)), spacing: 14)], spacing: 14) {
                         ForEach(ls) { playerCard($0) }
                     }
                 }
