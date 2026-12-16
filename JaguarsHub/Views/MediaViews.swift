@@ -161,6 +161,7 @@ struct NewsView: View {
     @State private var editing: Doc?
     @State private var adding = false
     @State private var deleting: Doc?
+    @State private var viewingPhoto: Doc?
     static let cats = ["Jaguars", "Shout-out", "Tournament", "College", "Other"]
 
     var body: some View {
@@ -177,6 +178,14 @@ struct NewsView: View {
                         Spacer()
                         Text(Dates.pretty(n["date"].str)).foregroundStyle(Color.jagMute).font(.jagBody(13))
                     }
+                    if !n["photo"].str.isEmpty {
+                        MediaImage(id: n["photo"].str, contentMode: .fit)
+                            .frame(maxWidth: 420, maxHeight: 460, alignment: .leading)
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                            .contentShape(Rectangle())
+                            .onTapGesture { viewingPhoto = n }
+                            .help("Click to view full size")
+                    }
                     if !n["body"].str.isEmpty { Text(n["body"].str).foregroundStyle(Color.jagMute) }
                     if let u = URL(string: n["link"].str), !n["link"].str.isEmpty { Link(n["link"].str, destination: u).font(.jagBody(12)) }
                 }
@@ -192,6 +201,16 @@ struct NewsView: View {
         .toolbar { Button { adding = true } label: { Label("New Post", systemImage: "plus") }.keyboardShortcut("n") }
         .sheet(isPresented: $adding) { SimplePostEditor(collection: "news", doc: nil, cats: Self.cats, bodyKey: "body", news: true) }
         .sheet(item: $editing) { SimplePostEditor(collection: "news", doc: $0, cats: Self.cats, bodyKey: "body", news: true) }
+        .sheet(item: $viewingPhoto) { n in
+            VStack(spacing: 0) {
+                MediaImage(id: n["photo"].str, contentMode: .fit).frame(minWidth: 640, minHeight: 640).background(.black)
+                HStack {
+                    Text(n["title"].str).font(.jagBody(15, weight: .semibold))
+                    Spacer()
+                    Button("Done") { viewingPhoto = nil }.keyboardShortcut(.cancelAction)
+                }.padding(12)
+            }
+        }
         .confirmDelete("this post", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
             if let d = deleting { hub.delete(d.path) }
         }

@@ -140,6 +140,7 @@ final class HubStore: ObservableObject {
                 for (p, v) in pending { if v.isNull { next[p] = nil } else { next[p] = v } }
                 if next != docs { docs = next }
                 saveDocs()
+                await postSiteNews()
             }
             let pb = try await Supabase.shared.selectAll("hub_playbook", columns: "id,data")
             var np: [String: JSON] = [:]

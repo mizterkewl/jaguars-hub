@@ -59,7 +59,12 @@ actor MediaStore {
 
     /// Saves locally and uploads. Returns the new media id.
     func add(_ data: Data, type: String, prefix: String = "") async throws -> String {
-        let id = IDs.media(prefix: prefix)
+        try await put(IDs.media(prefix: prefix), data, type: type)
+    }
+
+    /// Saves locally and uploads under a fixed id. Returns the id.
+    @discardableResult
+    func put(_ id: String, _ data: Data, type: String) async throws -> String {
         _ = save(id, data, type)
         try await Supabase.shared.upload(id, data: data, type: type)
         return id

@@ -79,7 +79,10 @@ struct HomeView: View {
                     let items = (hub.list("news") + hub.list("reminders")).sorted { $0["created"].int > $1["created"].int }
                     if items.isEmpty { Text("Nothing posted yet.").foregroundStyle(Color.jagMute) }
                     ForEach(items.prefix(5)) { d in
-                        HStack(alignment: .firstTextBaseline) {
+                        HStack(alignment: d["photo"].str.isEmpty ? .firstTextBaseline : .center) {
+                            if !d["photo"].str.isEmpty {
+                                MediaImage(id: d["photo"].str).frame(width: 44, height: 44).clipShape(RoundedRectangle(cornerRadius: 8))
+                            }
                             Tag(text: d["cat"].str.isEmpty ? "Update" : d["cat"].str, color: d["pinned"].bool ? .jagPink : .jagBlue)
                             Text(d["title"].str).font(.jagBody(14, weight: .medium))
                             Spacer()
@@ -327,6 +330,19 @@ struct SimplePostEditor: View {
             TextField(news ? "Post" : "Details", text: field($d, bodyKey), axis: .vertical).lineLimit(3...10)
             TextField("Link (optional)", text: field($d, "link"))
             if news {
+                HStack {
+                    let photo = d["photo"]?.str ?? ""
+                    if !photo.isEmpty {
+                        MediaImage(id: photo).frame(width: 64, height: 64).clipShape(RoundedRectangle(cornerRadius: 8))
+                    }
+                    Button(uploading ? "Uploading…" : (photo.isEmpty ? "Add Photo…" : "Change Photo…")) { pickingPhoto = true }
+                        .disabled(uploading)
+                    if !photo.isEmpty { Button("Remove Photo") { d["photo"] = "" } }
+                }
+                .fileImporter(isPresented: $pickingPhoto, allowedContentTypes: [.image]) { r in
+                    guard case .success(let url) = r else { return }
+                    Task { await uploadPhoto(url) }
+                }
                 Toggle("Pin to the top", isOn: boolField($d, "pinned"))
                 DatePicker("Hide after", selection: dateField($d, "expires"), displayedComponents: .date)
             }
@@ -336,5 +352,17 @@ struct SimplePostEditor: View {
                               "pid": "", "pinned": false, "expires": .string(Dates.iso.string(from: Date().addingTimeInterval(86400 * 30)))]
             if !news { d["pinned"] = nil; d["expires"] = nil; if doc == nil { d["pid"] = nil } }
         }
+    }
+
+    @State private var pickingPhoto = false
+    @State private var uploading = false
+
+    func uploadPhoto(_ url: URL) async {
+        uploading = true; defer { uploading = false }
+        let ok = url.startAccessingSecurityScopedResource(); defer { if ok { url.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf: url) else { return }
+        if data.count > 25 * 1024 * 1024 { hub.errorText = "\(url.lastPathComponent) is over 25 MB."; return }
+        do { d["photo"] = .string(try await MediaStore.shared.add(data, type: MediaKind.type(for: url))) }
+        catch { hub.errorText = "\(url.lastPathComponent) didn't upload. Check the connection and try again." }
     }
 }
