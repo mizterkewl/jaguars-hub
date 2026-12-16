@@ -79,6 +79,7 @@ struct HomeView: View {
                     let items = (hub.list("news") + hub.list("reminders")).sorted { $0["created"].int > $1["created"].int }
                     if items.isEmpty { Text("Nothing posted yet.").foregroundStyle(Color.jagMute) }
                     ForEach(items.prefix(5)) { d in
+                        Button { if d.collection == "news" { nav.openNews(d.path) } else { nav.section = .reminders } } label: {
                         HStack(alignment: d["photo"].str.isEmpty ? .firstTextBaseline : .center) {
                             if !d["photo"].str.isEmpty {
                                 MediaImage(id: d["photo"].str).frame(width: 44, height: 44).clipShape(RoundedRectangle(cornerRadius: 8))
@@ -87,8 +88,13 @@ struct HomeView: View {
                             Text(d["title"].str).font(.jagBody(14, weight: .medium))
                             Spacer()
                             Text(Dates.short(d["date"].str)).foregroundStyle(Color.jagMute).font(.jagBody(12))
+                            Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(Color.jagMute)
                         }
+                        .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
                     }
+                    Button("All news") { nav.section = .news }.buttonStyle(.jag(.jagCyan, prominent: false, compact: true))
                 }
             }
             .padding(24)

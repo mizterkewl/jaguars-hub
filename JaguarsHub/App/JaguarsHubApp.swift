@@ -67,6 +67,10 @@ final class Navigator: ObservableObject {
     static let shared = Navigator()
     @Published var section: Section? = .home
     @Published var openThread: String?
+    /// The news post or announcement to show on the News page (its doc path).
+    @Published var newsArticle: String?
+
+    func openNews(_ path: String) { newsArticle = path; section = .news }
 }
 
 enum Section: String, CaseIterable, Identifiable, Hashable {

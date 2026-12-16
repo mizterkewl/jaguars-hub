@@ -156,9 +156,12 @@ struct MediaDetail: View {
 
 // MARK: News
 
+/// The team's news page: every news post and announcement, with the selected story shown in full.
 struct NewsView: View {
     @EnvironmentObject var hub: HubStore
+    @EnvironmentObject var nav: Navigator
     @State private var editing: Doc?
+    @State private var editingAnnouncement: Doc?
     @State private var adding = false
     @State private var deleting: Doc?
     @State private var viewingPhoto: PhotoView?
@@ -171,48 +174,46 @@ struct NewsView: View {
         return list.isEmpty ? (n["photo"].str.isEmpty ? [] : [n["photo"].str]) : list
     }
 
+    /// News posts and announcements together: pinned first, then newest.
+    static func stories(_ hub: HubStore) -> [Doc] {
+        (hub.list("news") + hub.list("announcements")).sorted {
+            ($0["pinned"].bool ? 1 : 0, $0["date"].str, $0["created"].int) > ($1["pinned"].bool ? 1 : 0, $1["date"].str, $1["created"].int)
+        }
+    }
+    static func isAnnouncement(_ d: Doc) -> Bool { d.collection == "announcements" }
+    static func category(_ d: Doc) -> String {
+        if isAnnouncement(d) { return d["priority"].str == "important" ? "Important" : "Announcement" }
+        return d["cat"].str.isEmpty ? "News" : d["cat"].str
+    }
+    static func color(_ d: Doc) -> Color {
+        if isAnnouncement(d) { return d["priority"].str == "important" ? .jagPink : .jagGold }
+        switch d["cat"].str { case "Shout-out": return .jagPink; case "Tournament": return .jagGold; case "College": return .jagGreen; default: return .jagCyan }
+    }
+
     var body: some View {
-        let items = hub.list("news").sorted { ($0["pinned"].bool ? 1 : 0, $0["date"].str) > ($1["pinned"].bool ? 1 : 0, $1["date"].str) }
-        List {
-            if items.isEmpty { EmptyState(icon: "newspaper", title: "No news", message: "Post team news and shout-outs with +.") }
-            ForEach(items) { n in
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        if n["pinned"].bool { Image(systemName: "pin.fill").foregroundStyle(Color.jagPink) }
-                        Text(n["title"].str).font(.jagBody(15, weight: .semibold))
-                        Tag(text: n["cat"].str)
-                        if !n["expires"].str.isEmpty && n["expires"].str < Dates.today { Tag(text: "Hidden (expired)", color: .secondary) }
-                        Spacer()
-                        Text(Dates.pretty(n["date"].str)).foregroundStyle(Color.jagMute).font(.jagBody(13))
-                    }
-                    let photos = Self.photos(n)
-                    if !photos.isEmpty {
-                        HStack(alignment: .top, spacing: 8) {
-                            ForEach(photos, id: \.self) { id in
-                                MediaImage(id: id, contentMode: .fit)
-                                    .frame(maxWidth: photos.count > 1 ? 280 : 420, maxHeight: 460, alignment: .leading)
-                                    .clipShape(RoundedRectangle(cornerRadius: 10))
-                                    .contentShape(Rectangle())
-                                    .onTapGesture { viewingPhoto = PhotoView(id: id, title: n["title"].str) }
-                                    .help("Click to view full size")
-                            }
-                        }
-                    }
-                    if !n["body"].str.isEmpty { Text(n["body"].str).foregroundStyle(Color.jagMute) }
-                    if let u = URL(string: n["link"].str), !n["link"].str.isEmpty { Link(n["link"].str, destination: u).font(.jagBody(12)) }
-                }
-                .padding(.vertical, 6)
-                .contextMenu {
-                    Button("Edit…") { editing = n }
-                    Button(n["pinned"].bool ? "Unpin" : "Pin") { hub.update(n.path) { $0["pinned"] = .bool(!n["pinned"].bool) } }
-                    Button("Delete", role: .destructive) { deleting = n }
-                }
+        let items = Self.stories(hub)
+        let selected = items.first { $0.path == nav.newsArticle } ?? items.first
+        HStack(spacing: 0) {
+            List(selection: Binding(get: { selected?.path }, set: { nav.newsArticle = $0 })) {
+                if items.isEmpty { EmptyState(icon: "newspaper", title: "No news", message: "Post team news and shout-outs with +.") }
+                ForEach(items) { n in row(n).tag(n.path).contextMenu { menu(n) } }
+            }
+            .frame(width: 330)
+            Divider()
+            if let selected {
+                NewsArticleView(doc: selected, others: items.filter { $0.path != selected.path },
+                                open: { nav.newsArticle = $0.path }, viewPhoto: { viewingPhoto = PhotoView(id: $0, title: selected["title"].str) },
+                                edit: { if Self.isAnnouncement(selected) { editingAnnouncement = selected } else { editing = selected } })
+                    .id(selected.path)
+            } else {
+                Spacer()
             }
         }
-        .jagPage("News")
+        .jagPage("News", "\(items.count) stories")
         .toolbar { Button { adding = true } label: { Label("New Post", systemImage: "plus") }.keyboardShortcut("n") }
         .sheet(isPresented: $adding) { SimplePostEditor(collection: "news", doc: nil, cats: Self.cats, bodyKey: "body", news: true) }
         .sheet(item: $editing) { SimplePostEditor(collection: "news", doc: $0, cats: Self.cats, bodyKey: "body", news: true) }
+        .sheet(item: $editingAnnouncement) { AnnouncementEditor(doc: $0) }
         .sheet(item: $viewingPhoto) { v in
             VStack(spacing: 0) {
                 MediaImage(id: v.id, contentMode: .fit).frame(minWidth: 640, minHeight: 640).background(.black)
@@ -226,6 +227,119 @@ struct NewsView: View {
         .confirmDelete("this post", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
             if let d = deleting { hub.delete(d.path) }
         }
+    }
+
+    func row(_ n: Doc) -> some View {
+        HStack(spacing: 10) {
+            if let first = Self.photos(n).first {
+                MediaImage(id: first).frame(width: 46, height: 46).clipShape(RoundedRectangle(cornerRadius: 8))
+            } else {
+                Image(systemName: Self.isAnnouncement(n) ? "megaphone.fill" : "newspaper.fill")
+                    .foregroundStyle(Self.color(n)).frame(width: 46, height: 46)
+                    .background(Self.color(n).opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 5) {
+                    if n["pinned"].bool { Image(systemName: "pin.fill").font(.system(size: 10)).foregroundStyle(Color.jagPink) }
+                    Text(Self.category(n).uppercased()).font(.jagKicker(9)).tracking(1).foregroundStyle(Self.color(n))
+                }
+                Text(n["title"].str).font(.jagBody(13.5, weight: .semibold)).lineLimit(2)
+                Text(Dates.pretty(n["date"].str)).font(.jagBody(11)).foregroundStyle(Color.jagMute)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    @ViewBuilder func menu(_ n: Doc) -> some View {
+        Button("Edit…") { if Self.isAnnouncement(n) { editingAnnouncement = n } else { editing = n } }
+        Button(n["pinned"].bool ? "Unpin" : "Pin") { hub.update(n.path) { $0["pinned"] = .bool(!n["pinned"].bool) } }
+        Button("Delete", role: .destructive) { deleting = n }
+    }
+}
+
+/// One story in full: photos, the whole text, its link and more stories to read next.
+struct NewsArticleView: View {
+    @EnvironmentObject var hub: HubStore
+    let doc: Doc
+    let others: [Doc]
+    let open: (Doc) -> Void
+    let viewPhoto: (String) -> Void
+    let edit: () -> Void
+
+    var body: some View {
+        let photos = NewsView.photos(doc)
+        let accent = NewsView.color(doc)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                HStack(spacing: 10) {
+                    Tag(text: NewsView.category(doc), color: accent)
+                    if doc["pinned"].bool { Tag(text: "Pinned", color: .jagPink) }
+                    if !doc["expires"].str.isEmpty && doc["expires"].str < Dates.today { Tag(text: "Hidden (expired)", color: .secondary) }
+                    Text(Dates.pretty(doc["date"].str)).font(.jagBody(13)).foregroundStyle(Color.jagMute)
+                    Spacer()
+                    Button { edit() } label: { Label("Edit", systemImage: "pencil") }.buttonStyle(.jag(accent, prominent: false, compact: true))
+                }
+                Text(doc["title"].str).font(.jagDisplay(26)).foregroundStyle(Color.jagInk).neon(accent, radius: 8)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !photos.isEmpty {
+                    HStack(alignment: .top, spacing: 12) {
+                        ForEach(photos, id: \.self) { id in
+                            MediaImage(id: id, contentMode: .fit)
+                                .frame(maxWidth: photos.count > 1 ? 360 : 560, maxHeight: 560)
+                                .clipShape(RoundedRectangle(cornerRadius: 14))
+                                .overlay(RoundedRectangle(cornerRadius: 14).stroke(accent.opacity(0.5)))
+                                .contentShape(Rectangle())
+                                .onTapGesture { viewPhoto(id) }
+                                .help("Click to view full size")
+                        }
+                    }
+                }
+                if !doc["body"].str.isEmpty {
+                    Text(doc["body"].str).font(.jagBody(16)).foregroundStyle(Color.jagInk.opacity(0.9))
+                        .lineSpacing(4).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                        .frame(maxWidth: 680, alignment: .leading)
+                }
+                HStack(spacing: 10) {
+                    let pid = doc["pid"].str
+                    if !pid.isEmpty, !hub.playerName(pid).isEmpty { Tag(text: hub.playerName(pid), color: .jagBlue) }
+                    if let u = URL(string: doc["link"].str), !doc["link"].str.isEmpty {
+                        let ig = (u.host ?? "").contains("instagram")
+                        Link(destination: u) {
+                            Label(ig ? "See it on Instagram" : "Open link", systemImage: ig ? "camera" : "link")
+                        }
+                        .buttonStyle(.jag(.jagCyan, compact: true))
+                    }
+                }
+                if !others.isEmpty {
+                    Divider().padding(.vertical, 6)
+                    Kicker(text: "More news")
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 12)], spacing: 12) {
+                        ForEach(others.prefix(6)) { o in card(o) }
+                    }
+                }
+            }
+            .padding(28)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    func card(_ o: Doc) -> some View {
+        Button { open(o) } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                if let first = NewsView.photos(o).first {
+                    MediaImage(id: first).frame(height: 120).frame(maxWidth: .infinity).clipped()
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                }
+                Text(NewsView.category(o).uppercased()).font(.jagKicker(9)).tracking(1).foregroundStyle(NewsView.color(o))
+                Text(o["title"].str).font(.jagBody(13.5, weight: .semibold)).foregroundStyle(Color.jagInk).lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                Text(Dates.pretty(o["date"].str)).font(.jagBody(11)).foregroundStyle(Color.jagMute)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .jagCard(padding: 12, radius: 16, accent: NewsView.color(o))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 

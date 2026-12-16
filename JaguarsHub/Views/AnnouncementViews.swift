@@ -4,6 +4,7 @@ import SwiftUI
 /// { title, body, priority: "normal" | "important", pinned, date, expires, link, created }.
 struct AnnouncementsSection: View {
     @EnvironmentObject var hub: HubStore
+    @EnvironmentObject var nav: Navigator
     @State private var editing: Doc?
     @State private var creating = false
     @State private var deleting: Doc?
@@ -85,8 +86,12 @@ struct AnnouncementsSection: View {
                     }
                 }
             }
+            .contentShape(Rectangle())
+            .onTapGesture { nav.openNews(d.path) }
+            .help("Open on the News page")
             Spacer(minLength: 8)
             HStack(spacing: 4) {
+                Button { nav.openNews(d.path) } label: { Image(systemName: "arrow.up.right.square") }.help("Open on the News page")
                 Button { hub.update(d.path) { $0["pinned"] = .bool(!d["pinned"].bool) } } label: {
                     Image(systemName: d["pinned"].bool ? "pin.slash" : "pin")
                 }.help(d["pinned"].bool ? "Unpin" : "Pin to the top")
