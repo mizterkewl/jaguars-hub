@@ -6,7 +6,6 @@ import UniformTypeIdentifiers
 struct RosterView: View {
     @Environment(\.isCompact) private var compact
     @EnvironmentObject var hub: HubStore
-    @ObservedObject private var nav = Navigator.shared
     @State private var showInactive = false
     @State private var search = ""
     @State private var editing: Doc?
@@ -32,7 +31,6 @@ struct RosterView: View {
                         .opacity(p["active"].bool ? 1 : 0.5)
                         .help("Open \(p["name"].str)'s page")
                         .contextMenu {
-                            Button("Open Player Page") { Navigator.shared.player = p.key }
                             Button("Edit…") { editing = p }
                             Button(p["active"].bool ? "Mark Inactive" : "Mark Active") { hub.update(p.path) { $0["active"] = .bool(!p["active"].bool) } }
                             Divider()
@@ -43,7 +41,6 @@ struct RosterView: View {
             .padding(20)
         }
         .navigationDestination(for: PlayerRef.self) { PlayerProfileView(pid: $0.id).compactWhenNarrow() }
-        .navigationDestination(item: $nav.player) { PlayerProfileView(pid: $0).compactWhenNarrow() }
         .searchable(text: $search, prompt: "Search players")
         .jagPage("Roster", "\(hub.players.filter { $0["active"].bool }.count) active")
         .toolbar {

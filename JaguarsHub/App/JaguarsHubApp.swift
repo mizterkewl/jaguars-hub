@@ -97,8 +97,6 @@ final class Navigator: ObservableObject {
     @Published var openThread: String?
     /// The news post or announcement to show on the News page (its doc path).
     @Published var newsArticle: String?
-    /// A player whose page should open on the Roster page.
-    @Published var player: String?
 
     func openNews(_ path: String) { newsArticle = path; section = .news }
 }
