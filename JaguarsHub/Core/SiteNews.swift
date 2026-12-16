@@ -71,6 +71,27 @@ extension HubStore {
             defaults.set(true, forKey: marker)
         }
         applyStatUpdates()
+        addSponsorGallery()
+    }
+
+    /// Sponsored-athlete photos (already uploaded with the news posts) added to the Gallery, once.
+    private func addSponsorGallery() {
+        let photos: [(key: String, asset: String, pid: String, date: String, caption: String)] = [
+            ("sponsor_akomea_20261215", "site_news_sponsor_akomea", "mickael-akomea", "2026-12-15", "Sponsored athlete Mickael Akomea with his new Jordans"),
+            ("sponsor_asefa_20261215", "site_news_sponsor_asefa", "nathanael-asefa", "2026-12-15", "Sponsored athlete Nathanael Asefa with his new Jordans"),
+            ("sponsor_quartson_20261201", "site_news_quartson", "", "2026-12-01", "Sponsored athlete Mark Quartson with his new New Balance"),
+            ("sponsor_castillo_20261130", "site_news_castillo", "", "2026-11-30", "Sponsored athlete Yasses Castillo, 3.9 GPA, with his new Lukas"),
+        ]
+        let defaults = UserDefaults.standard
+        for ph in photos {
+            let marker = "sponsorGallery.added." + ph.key, path = "gallery/" + ph.key
+            if defaults.bool(forKey: marker) { continue }
+            if docs[path] == nil {
+                save(path, ["kind": "image", "asset": .string(ph.asset), "caption": .string(ph.caption), "ctx": "Jaguars",
+                            "pid": .string(ph.pid), "date": .string(ph.date), "sponsored": true, "created": .now])
+            }
+            defaults.set(true, forKey: marker)
+        }
     }
 
     /// High school games reported to the coach, added once to the player's season line and game log.
