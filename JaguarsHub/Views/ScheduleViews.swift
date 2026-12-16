@@ -337,7 +337,7 @@ struct SimplePostEditor: View {
                     }
                     Button(uploading ? "Uploading…" : (photo.isEmpty ? "Add Photo…" : "Change Photo…")) { pickingPhoto = true }
                         .disabled(uploading)
-                    if !photo.isEmpty { Button("Remove Photo") { d["photo"] = "" } }
+                    if !photo.isEmpty { Button("Remove Photo") { d["photo"] = ""; d["photos"] = nil } }
                 }
                 .fileImporter(isPresented: $pickingPhoto, allowedContentTypes: [.image]) { r in
                     guard case .success(let url) = r else { return }
@@ -362,7 +362,7 @@ struct SimplePostEditor: View {
         let ok = url.startAccessingSecurityScopedResource(); defer { if ok { url.stopAccessingSecurityScopedResource() } }
         guard let data = try? Data(contentsOf: url) else { return }
         if data.count > 25 * 1024 * 1024 { hub.errorText = "\(url.lastPathComponent) is over 25 MB."; return }
-        do { d["photo"] = .string(try await MediaStore.shared.add(data, type: MediaKind.type(for: url))) }
+        do { d["photo"] = .string(try await MediaStore.shared.add(data, type: MediaKind.type(for: url))); d["photos"] = nil }
         catch { hub.errorText = "\(url.lastPathComponent) didn't upload. Check the connection and try again." }
     }
 }

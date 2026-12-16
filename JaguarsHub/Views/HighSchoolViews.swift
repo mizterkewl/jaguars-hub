@@ -191,17 +191,41 @@ struct HighSchoolStatsView: View {
             HStack(spacing: 0) {
                 stat("GP", "\(gp)")
                 stat("PPG", gp > 0 ? String(format: "%.1f", ppg(l)) : "—", .jagPink)
-                stat("PTS", "\(l["pts"]?.int ?? 0)")
-                stat("REB", "\(l["reb"]?.int ?? 0)")
-                stat("AST", "\(l["ast"]?.int ?? 0)")
-                stat("FGM", "\(l["fgm"]?.int ?? 0)")
-                stat("3PM", "\(l["tpm"]?.int ?? 0)")
-                stat("FT", "\(l["ftm"]?.int ?? 0)-\(l["fta"]?.int ?? 0)")
+                stat("PTS", val(l, "pts"))
+                stat("REB", val(l, "reb"))
+                stat("AST", val(l, "ast"))
+                if l["stl"] != nil { stat("STL", val(l, "stl")) }
+                if l["blk"] != nil { stat("BLK", val(l, "blk")) }
+                stat("FGM", val(l, "fgm"))
+                stat("3PM", val(l, "tpm"))
+                stat("FT", l["ftm"] == nil && l["fta"] == nil ? "—" : "\(l["ftm"]?.int ?? 0)-\(l["fta"]?.int ?? 0)")
+            }
+            let games = (l["games"]?.array ?? []).sorted { ($0["date"]?.str ?? "") > ($1["date"]?.str ?? "") }
+            if !games.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Kicker(text: "Game log")
+                    ForEach(Array(games.enumerated()), id: \.offset) { _, g in
+                        HStack(spacing: 8) {
+                            Text(Dates.short(g["date"]?.str ?? "")).font(.jagBody(12, weight: .semibold)).frame(width: 52, alignment: .leading)
+                            Text("vs " + (g["opp"]?.str ?? "")).font(.jagBody(12)).lineLimit(1)
+                            Spacer()
+                            Text(gameLine(g)).font(.jagBody(12)).foregroundStyle(Color.jagMute)
+                        }
+                    }
+                }.padding(.top, 2)
             }
         }
         .padding(12)
         .background(Color.white.opacity(0.03), in: RoundedRectangle(cornerRadius: 14))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.line))
+    }
+
+    /// A total, or a dash when that stat was never recorded.
+    func val(_ l: JSON, _ key: String) -> String { l[key].map { String($0.int) } ?? "—" }
+
+    func gameLine(_ g: JSON) -> String {
+        [("pts", "PTS"), ("reb", "REB"), ("ast", "AST"), ("stl", "STL"), ("blk", "BLK")]
+            .compactMap { k, label in g[k].map { "\($0.int) \(label)" } }.joined(separator: " · ")
     }
 
     func stat(_ label: String, _ value: String, _ c: Color = .jagInk) -> some View {
@@ -230,6 +254,8 @@ struct SeasonEditor: View {
                 num("Points", "pts")
                 num("Rebounds", "reb")
                 num("Assists", "ast")
+                num("Steals", "stl")
+                num("Blocks", "blk")
                 num("Field goals made", "fgm")
                 num("3-pointers made", "tpm")
                 num("Free throws made", "ftm")

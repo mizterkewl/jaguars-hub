@@ -1,17 +1,39 @@
 import Foundation
 
-/// News bulletins copied from the jaguarshq.com website, posted once by the coach's app.
-/// Each is added a single time: if the coach deletes it later it stays deleted.
+/// News from the jaguarshq.com website and the team Instagram (@thejaeinc), posted once by the coach's app,
+/// plus one-time stat updates. Each is applied a single time: if the coach deletes a post later it stays deleted.
 extension HubStore {
     struct SiteNews {
-        let key, date, cat, title, body, link, photoResource, photoID: String
+        let key, date, cat, title, body, link: String
+        let photos: [String]     // bundled .jpg resource names; uploaded as "site_<name>"
+        var pinned = false
     }
 
     static let siteNews: [SiteNews] = [
         SiteNews(key: "site_postgrad_20261213", date: "2026-12-13", cat: "Tournament",
                  title: "One Last Summer Together as Jaguars",
                  body: "The new Jaguars Post-Grad team gives our alumni ages 18–20 in a post-grad or gap year one last chance to suit up together in front of college coaches. Starting in June 2027, we plan to compete at college elite camps across the Northeast. Coaches will get to see how our players defend, share the ball and make each other better. Interested in a roster spot? Let us know now.",
-                 link: "https://jaguarshq.com/", photoResource: "news-post-grad", photoID: "site_news_postgrad_2026"),
+                 link: "https://jaguarshq.com/", photos: ["news-post-grad"], pinned: true),
+        SiteNews(key: "ig_sponsors_20261215", date: "2026-12-15", cat: "Shout-out",
+                 title: "Two new Jaguars sponsored athletes",
+                 body: "Mickael Akomea and Nathanael Asefa are our newest sponsored athletes. Each picked up a new pair of Jordans just in time for Christmas.",
+                 link: "https://www.instagram.com/p/Dg_aFfQoqdk/", photos: ["news-sponsor-akomea", "news-sponsor-asefa"]),
+        SiteNews(key: "ig_goodsports_20261206", date: "2026-12-06", cat: "Jaguars",
+                 title: "Five years of Jaguars and GoodSports",
+                 body: "For more than five years, our partnership with GoodSports has helped New York City student athletes and their families with the cost of sneakers and gear. The job is far from over, and we'll keep helping the student athletes of the future.",
+                 link: "https://www.instagram.com/p/DgnoXhAIbAC/", photos: ["news-goodsports"]),
+        SiteNews(key: "ig_quartson_20261201", date: "2026-12-01", cat: "Shout-out",
+                 title: "Mark Quartson, sponsored athlete",
+                 body: "Another day, another shoe giveaway to a long-time Jaguar. Mark Quartson picked up a new pair of New Balance as a Jaguars sponsored athlete.",
+                 link: "https://www.instagram.com/p/DgbgIDnIyiw/", photos: ["news-quartson"]),
+        SiteNews(key: "ig_castillo_20261130", date: "2026-11-30", cat: "Shout-out",
+                 title: "Yasses Castillo earns a 3.9 GPA",
+                 body: "Our sponsored athlete Yasses Castillo of Truman High School finished the marking period with a 3.9 GPA and earned a new pair of Lukas. Keep up the great work.",
+                 link: "https://www.instagram.com/p/DgYkRg3IvVS/", photos: ["news-castillo"]),
+        SiteNews(key: "ig_reportcards_20261127", date: "2026-11-27", cat: "Jaguars",
+                 title: "First marking period: 84.85 team average",
+                 body: "At the close of the first marking period our players average 84.85. For their hard work in school, student athletes were gifted Tatums and Lukas courtesy of our sponsor GoodSports. We have more work ahead to get above the standard.",
+                 link: "https://www.instagram.com/p/DgRQe8ioLQ4/", photos: ["news-marking-period", "news-goodsports-gifts"]),
     ]
 
     func postSiteNews() async {
@@ -21,12 +43,52 @@ extension HubStore {
             let marker = "siteNews.posted." + n.key, path = "news/" + n.key
             if defaults.bool(forKey: marker) { continue }
             if docs[path] != nil { defaults.set(true, forKey: marker); continue }
-            guard let url = Bundle.main.url(forResource: n.photoResource, withExtension: "jpg"),
-                  let data = try? Data(contentsOf: url),
-                  (try? await MediaStore.shared.put(n.photoID, data, type: "image/jpeg")) != nil else { continue }
+            var ids: [JSON] = []
+            for name in n.photos {
+                guard let url = Bundle.main.url(forResource: name, withExtension: "jpg"),
+                      let data = try? Data(contentsOf: url),
+                      let id = try? await MediaStore.shared.put("site_" + name.replacingOccurrences(of: "-", with: "_"), data, type: "image/jpeg")
+                else { break }
+                ids.append(.string(id))
+            }
+            guard ids.count == n.photos.count else { continue }   // try again next sync
             save(path, ["title": .string(n.title), "cat": .string(n.cat), "date": .string(n.date), "body": .string(n.body),
-                        "link": .string(n.link), "photo": .string(n.photoID), "pid": "", "pinned": true,
-                        "expires": "", "created": .now])
+                        "link": .string(n.link), "photo": ids.first ?? "", "photos": .array(ids), "pid": "",
+                        "pinned": .bool(n.pinned), "expires": "", "created": .now])
+            defaults.set(true, forKey: marker)
+        }
+        applyStatUpdates()
+    }
+
+    /// High school games reported to the coach, added once to the player's season line and game log.
+    private func applyStatUpdates() {
+        struct Game { let key, pid, season, team, date, opp: String; let line: [String: Int] }
+        let games = [
+            Game(key: "manuel_20261214", pid: "manuel-akomea", season: "2026-27", team: "CSEE Varsity",
+                 date: "2026-12-14", opp: "FASNY", line: ["pts": 12, "ast": 3, "stl": 1, "blk": 1]),
+        ]
+        let defaults = UserDefaults.standard
+        for g in games {
+            let marker = "statUpdate.applied." + g.key, path = "hsstats/" + g.pid
+            if defaults.bool(forKey: marker) { continue }
+            update(path) { d in
+                var seasons = d["seasons"]?.object ?? [:]
+                var s = seasons[g.season]?.object ?? [:]
+                var log = s["games"]?.array ?? []
+                if !log.contains(where: { $0["date"]?.str == g.date }) {
+                    var entry: [String: JSON] = ["date": .string(g.date), "opp": .string(g.opp), "src": "coach"]
+                    for (k, v) in g.line { entry[k] = .n(v); s[k] = .n((s[k]?.int ?? 0) + v) }
+                    log.append(.object(entry))
+                    s["gp"] = .n((s["gp"]?.int ?? 0) + 1)
+                    if (s["team"]?.str ?? "").isEmpty { s["team"] = .string(g.team) }
+                    if (s["src"]?.str ?? "").isEmpty { s["src"] = "coach" }
+                    s["games"] = .array(log)
+                    s["updated"] = .n(Int(Date().timeIntervalSince1970 * 1000))
+                    seasons[g.season] = .object(s)
+                    d["seasons"] = .object(seasons)
+                    d["msg"] = .string("Season line counts only games with reported stats. CSEE has no public box scores.")
+                }
+            }
             defaults.set(true, forKey: marker)
         }
     }

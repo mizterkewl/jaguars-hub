@@ -161,8 +161,15 @@ struct NewsView: View {
     @State private var editing: Doc?
     @State private var adding = false
     @State private var deleting: Doc?
-    @State private var viewingPhoto: Doc?
+    @State private var viewingPhoto: PhotoView?
     static let cats = ["Jaguars", "Shout-out", "Tournament", "College", "Other"]
+    struct PhotoView: Identifiable { let id: String; let title: String }
+
+    /// A post's photos: the `photos` list when it has one, else the single `photo`.
+    static func photos(_ n: Doc) -> [String] {
+        let list = n["photos"].array.map(\.str).filter { !$0.isEmpty }
+        return list.isEmpty ? (n["photo"].str.isEmpty ? [] : [n["photo"].str]) : list
+    }
 
     var body: some View {
         let items = hub.list("news").sorted { ($0["pinned"].bool ? 1 : 0, $0["date"].str) > ($1["pinned"].bool ? 1 : 0, $1["date"].str) }
@@ -178,13 +185,18 @@ struct NewsView: View {
                         Spacer()
                         Text(Dates.pretty(n["date"].str)).foregroundStyle(Color.jagMute).font(.jagBody(13))
                     }
-                    if !n["photo"].str.isEmpty {
-                        MediaImage(id: n["photo"].str, contentMode: .fit)
-                            .frame(maxWidth: 420, maxHeight: 460, alignment: .leading)
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
-                            .contentShape(Rectangle())
-                            .onTapGesture { viewingPhoto = n }
-                            .help("Click to view full size")
+                    let photos = Self.photos(n)
+                    if !photos.isEmpty {
+                        HStack(alignment: .top, spacing: 8) {
+                            ForEach(photos, id: \.self) { id in
+                                MediaImage(id: id, contentMode: .fit)
+                                    .frame(maxWidth: photos.count > 1 ? 280 : 420, maxHeight: 460, alignment: .leading)
+                                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                                    .contentShape(Rectangle())
+                                    .onTapGesture { viewingPhoto = PhotoView(id: id, title: n["title"].str) }
+                                    .help("Click to view full size")
+                            }
+                        }
                     }
                     if !n["body"].str.isEmpty { Text(n["body"].str).foregroundStyle(Color.jagMute) }
                     if let u = URL(string: n["link"].str), !n["link"].str.isEmpty { Link(n["link"].str, destination: u).font(.jagBody(12)) }
@@ -201,11 +213,11 @@ struct NewsView: View {
         .toolbar { Button { adding = true } label: { Label("New Post", systemImage: "plus") }.keyboardShortcut("n") }
         .sheet(isPresented: $adding) { SimplePostEditor(collection: "news", doc: nil, cats: Self.cats, bodyKey: "body", news: true) }
         .sheet(item: $editing) { SimplePostEditor(collection: "news", doc: $0, cats: Self.cats, bodyKey: "body", news: true) }
-        .sheet(item: $viewingPhoto) { n in
+        .sheet(item: $viewingPhoto) { v in
             VStack(spacing: 0) {
-                MediaImage(id: n["photo"].str, contentMode: .fit).frame(minWidth: 640, minHeight: 640).background(.black)
+                MediaImage(id: v.id, contentMode: .fit).frame(minWidth: 640, minHeight: 640).background(.black)
                 HStack {
-                    Text(n["title"].str).font(.jagBody(15, weight: .semibold))
+                    Text(v.title).font(.jagBody(15, weight: .semibold))
                     Spacer()
                     Button("Done") { viewingPhoto = nil }.keyboardShortcut(.cancelAction)
                 }.padding(12)
