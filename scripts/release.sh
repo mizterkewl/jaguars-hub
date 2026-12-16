@@ -23,6 +23,10 @@ install_zip() {   # install_zip <zip>: replace the app in /Applications with the
   sleep 1
   rm -rf "/Applications/$APP_NAME.app"
   ditto "$WORK/unzipped/$APP_NAME.app" "/Applications/$APP_NAME.app"
+  # Replacing the app in place leaves macOS showing a stale (blank) cached icon; re-register it
+  # and restart the Dock so Finder and the Dock pick up the icon of the new copy.
+  /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f -R -trusted "/Applications/$APP_NAME.app" || true
+  killall Dock >/dev/null 2>&1 || true
   echo "Installed $(defaults read "/Applications/$APP_NAME.app/Contents/Info.plist" CFBundleShortVersionString) in /Applications"
 }
 
