@@ -57,19 +57,28 @@ struct VideoHighlightsSection: View {
                         ForEach(videos) { v in
                             Button { open(v) } label: { VideoCard(v: v, showPlayer: pid == nil) }
                                 .buttonStyle(RosterCardPress())
+                                .overlay(alignment: .topTrailing) {
+                                    Button { deleting = v } label: {
+                                        Image(systemName: "trash.fill").font(.system(size: 13, weight: .bold)).foregroundStyle(.white)
+                                            .frame(width: 30, height: 30)
+                                            .background(Color.black.opacity(0.6), in: Circle())
+                                            .overlay(Circle().stroke(Color.white.opacity(0.25)))
+                                    }
+                                    .buttonStyle(.plain).padding(8)
+                                    .help("Delete this video")
+                                    .accessibilityLabel("Delete \(VideoLinks.title(v))")
+                                }
                                 .contextMenu {
                                     Button("Edit…") { editing = v }
                                     if !v["link"].str.isEmpty, let u = URL(string: v["link"].str) { Link("Open Link", destination: u) }
-                                    if v.collection == "videos" {
-                                        Divider()
-                                        Button("Delete", role: .destructive) { deleting = v }
-                                    }
+                                    Divider()
+                                    Button("Delete", role: .destructive) { deleting = v }
                                 }
                         }
                     }
                     .padding(.vertical, 10).padding(.horizontal, 2)
                 }
-                Text(Platform.isMac ? "Click a video to play it · right-click to edit" : "Tap a video to play it · press and hold to edit")
+                Text(Platform.isMac ? "Click a video to play it · right-click to edit · trash button to delete" : "Tap a video to play it · press and hold to edit · trash button to delete")
                     .font(.jagBody(11.5)).foregroundStyle(Color.jagMute)
             }
         }
@@ -78,16 +87,22 @@ struct VideoHighlightsSection: View {
                                    startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 22))
         .background(Theme.card, in: RoundedRectangle(cornerRadius: 22))
         .overlay(RoundedRectangle(cornerRadius: 22).stroke(Color.jagPink.opacity(0.3)))
-        .sheet(item: $playing) { v in VideoPlayerSheet(v: v) }
+        .sheet(item: $playing) { v in VideoPlayerSheet(v: v) { remove(v) } }
         .sheet(isPresented: $adding) { VideoEditor(doc: nil, pid: pid) }
         .sheet(item: $editing) { VideoEditor(doc: $0, pid: pid) }
-        .confirmDelete("this highlight", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
-            if let d = deleting {
-                hub.delete(d.path)
-                let a = d["asset"].str
-                if !a.isEmpty { Task { await MediaStore.shared.remove(a) } }
-            }
+        .confirmationDialog("Delete this video?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                            titleVisibility: .visible) {
+            Button("Delete Video", role: .destructive) { if let d = deleting { remove(d) } }
+        } message: {
+            Text(deleting?.collection == "gallery" ? "It will also be removed from the Gallery. This can't be undone." : "This can't be undone.")
         }
+    }
+
+    /// Deletes the record and, for uploaded clips, the video file.
+    func remove(_ d: Doc) {
+        hub.delete(d.path)
+        let a = d["asset"].str
+        if !a.isEmpty { Task { await MediaStore.shared.remove(a) } }
     }
 
     func open(_ v: Doc) {
@@ -235,6 +250,8 @@ struct VideoPlayerSheet: View {
     @EnvironmentObject var hub: HubStore
     @Environment(\.dismiss) private var dismiss
     let v: Doc
+    var onDelete: (() -> Void)? = nil
+    @State private var confirming = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -247,9 +264,18 @@ struct VideoPlayerSheet: View {
                     if !sub.isEmpty { Text(sub).font(.jagBody(12)).foregroundStyle(Color.jagMute).lineLimit(2) }
                 }
                 Spacer()
+                if onDelete != nil {
+                    Button(role: .destructive) { confirming = true } label: { Label("Delete", systemImage: "trash") }
+                        .buttonStyle(.jag(.jagPink, prominent: false, compact: true))
+                }
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.jag(.jagPink, prominent: true, compact: true))
             }
             .padding(12)
+        }
+        .confirmationDialog("Delete this video?", isPresented: $confirming, titleVisibility: .visible) {
+            Button("Delete Video", role: .destructive) { dismiss(); onDelete?() }
+        } message: {
+            Text(v.collection == "gallery" ? "It will also be removed from the Gallery. This can't be undone." : "This can't be undone.")
         }
     }
 }

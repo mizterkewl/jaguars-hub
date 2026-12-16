@@ -21,6 +21,7 @@ struct PlayerProfileView: View {
                     hero(p)
                     bio(p)
                     VideoHighlightsSection(pid: pid)
+                    PlayerPhotosSection(pid: pid)
                     jaguars
                     highSchool(p)
                 }
