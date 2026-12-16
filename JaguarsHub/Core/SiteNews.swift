@@ -7,6 +7,7 @@ extension HubStore {
         let key, date, cat, title, body, link: String
         let photos: [String]     // bundled .jpg resource names; uploaded as "site_<name>"
         var pinned = false
+        var collection = "news"   // or "announcements"
     }
 
     static let siteNews: [SiteNews] = [
@@ -34,13 +35,18 @@ extension HubStore {
                  title: "First marking period: 84.85 team average",
                  body: "At the close of the first marking period our players average 84.85. For their hard work in school, student athletes were gifted Tatums and Lukas courtesy of our sponsor GoodSports. We have more work ahead to get above the standard.",
                  link: "https://www.instagram.com/p/DgRQe8ioLQ4/", photos: ["news-marking-period", "news-goodsports-gifts"]),
+        SiteNews(key: "csee_manuel_20261214", date: "2026-12-14", cat: "Shout-out",
+                 title: "Manuel Akomea leads CSEE past FASNY",
+                 body: "Manuel Akomea led the CSEE Owls in scoring with 12 points as they beat FASNY 52–36 at home on Dec 14 to open league play. He added 3 assists, a steal and a block. The win improves the Owls to 5–1 on the season. Photos: CSEE Owls Athletics (@csee_owls_athletics).",
+                 link: "https://www.instagram.com/p/Dg8mkgfKkuy/", photos: ["news-csee-fasny-game", "news-csee-fasny-gameday"],
+                 collection: "announcements"),
     ]
 
     func postSiteNews() async {
         guard role.isCoach else { return }
         let defaults = UserDefaults.standard
         for n in Self.siteNews {
-            let marker = "siteNews.posted." + n.key, path = "news/" + n.key
+            let marker = "siteNews.posted." + n.key, path = n.collection + "/" + n.key
             if defaults.bool(forKey: marker) { continue }
             if docs[path] != nil { defaults.set(true, forKey: marker); continue }
             var ids: [JSON] = []
@@ -52,6 +58,13 @@ extension HubStore {
                 ids.append(.string(id))
             }
             guard ids.count == n.photos.count else { continue }   // try again next sync
+            if n.collection == "announcements" {
+                save(path, ["title": .string(n.title), "body": .string(n.body), "priority": "normal", "pinned": .bool(n.pinned),
+                            "date": .string(n.date), "expires": "", "link": .string(n.link), "pid": "manuel-akomea",
+                            "photo": ids.first ?? "", "photos": .array(ids), "created": .now])
+                defaults.set(true, forKey: marker)
+                continue
+            }
             save(path, ["title": .string(n.title), "cat": .string(n.cat), "date": .string(n.date), "body": .string(n.body),
                         "link": .string(n.link), "photo": ids.first ?? "", "photos": .array(ids), "pid": "",
                         "pinned": .bool(n.pinned), "expires": "", "created": .now])

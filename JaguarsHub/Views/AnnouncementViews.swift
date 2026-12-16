@@ -71,6 +71,14 @@ struct AnnouncementsSection: View {
                     if expired(d) { Tag(text: "Expired", color: .jagMute) }
                     Text(d["title"].str).font(.jagBody(16, weight: .bold)).foregroundStyle(Color.jagInk)
                 }
+                let photos = NewsView.photos(d)
+                if !photos.isEmpty {
+                    HStack(spacing: 8) {
+                        ForEach(photos, id: \.self) { id in
+                            MediaImage(id: id).frame(width: 150, height: 110).clipShape(RoundedRectangle(cornerRadius: 10))
+                        }
+                    }
+                }
                 if !d["body"].str.isEmpty {
                     Text(d["body"].str).font(.jagBody(13.5)).foregroundStyle(Color.jagInk.opacity(0.85))
                         .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
