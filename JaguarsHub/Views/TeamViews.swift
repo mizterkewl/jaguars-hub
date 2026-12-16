@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 struct RosterView: View {
     @Environment(\.isCompact) private var compact
     @EnvironmentObject var hub: HubStore
+    @ObservedObject private var nav = Navigator.shared
     @State private var showInactive = false
     @State private var search = ""
     @State private var editing: Doc?
@@ -24,10 +25,14 @@ struct RosterView: View {
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: (compact ? 160 : 220)), spacing: 14)], spacing: 14) {
                 ForEach(players) { p in
-                    PlayerCard(p: p)
+                    NavigationLink(value: PlayerRef(id: p.key)) {
+                        PlayerCard(p: p).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                         .opacity(p["active"].bool ? 1 : 0.5)
-                        .onTapGesture(count: 2) { editing = p }
+                        .help("Open \(p["name"].str)'s page")
                         .contextMenu {
+                            Button("Open Player Page") { Navigator.shared.player = p.key }
                             Button("Edit…") { editing = p }
                             Button(p["active"].bool ? "Mark Inactive" : "Mark Active") { hub.update(p.path) { $0["active"] = .bool(!p["active"].bool) } }
                             Divider()
@@ -37,6 +42,8 @@ struct RosterView: View {
             }
             .padding(20)
         }
+        .navigationDestination(for: PlayerRef.self) { PlayerProfileView(pid: $0.id).compactWhenNarrow() }
+        .navigationDestination(item: $nav.player) { PlayerProfileView(pid: $0).compactWhenNarrow() }
         .searchable(text: $search, prompt: "Search players")
         .jagPage("Roster", "\(hub.players.filter { $0["active"].bool }.count) active")
         .toolbar {
@@ -83,6 +90,13 @@ struct PlayerEditor: View {
     @State private var uploading = false
     @State private var picking = false
 
+    /// A field that keeps its name visible once it's filled in (on iPhone the placeholder disappears).
+    func labeled(_ label: String, _ prompt: String, _ key: String) -> some View {
+        LabeledContent(label) {
+            TextField(label, text: field($d, key), prompt: Text(prompt)).multilineTextAlignment(.trailing).labelsHidden()
+        }
+    }
+
     var body: some View {
         EditorSheet(title: doc == nil ? "New Player" : "Edit Player", canSave: (d["name"]?.str ?? "").count >= 2 && !uploading,
                     onSave: { if let doc { hub.save(doc.path, d) } else { hub.add("players", d) } }) {
@@ -91,16 +105,20 @@ struct PlayerEditor: View {
                 Button(uploading ? "Uploading…" : "Choose Photo…") { picking = true }.disabled(uploading)
                 if !(d["photo"]?.str ?? "").isEmpty { Button("Remove") { d["photo"] = "" } }
             }
-            TextField("Name", text: field($d, "name"))
-            TextField("Number", text: field($d, "num"))
-            Picker("Position", selection: field($d, "pos")) {
-                ForEach(["", "PG", "SG", "SF", "PF", "C", "G", "F", "Wing"], id: \.self) { Text($0.isEmpty ? "—" : $0).tag($0) }
+            labeled("Name", "Full name", "name")
+            labeled("Number", "e.g. 5", "num")
+            labeled("Position", "e.g. PG, G/F", "pos")
+            labeled("Height", "e.g. 6'1", "ht")
+            labeled("Weight (lb)", "e.g. 165", "wt")
+            labeled("Team", "e.g. 16U", "team")
+            labeled("Class (grad year)", "e.g. 2029", "grad")
+            Toggle("Birth date known", isOn: Binding(get: { !(d["dob"]?.str ?? "").isEmpty },
+                                                     set: { d["dob"] = .string($0 ? Dates.iso.string(from: Calendar.current.date(byAdding: .year, value: -15, to: Date()) ?? Date()) : "") }))
+            if !(d["dob"]?.str ?? "").isEmpty {
+                DatePicker("Birth date", selection: dateField($d, "dob"), in: ...Date(), displayedComponents: .date)
+                if !PlayerProfileView.age(d["dob"]?.str ?? "").isEmpty { LabeledContent("Age", value: PlayerProfileView.age(d["dob"]?.str ?? "")) }
             }
-            TextField("Height", text: field($d, "ht"))
-            TextField("Weight", text: field($d, "wt"))
-            TextField("Team", text: field($d, "team"))
-            TextField("Graduation year", text: field($d, "grad"))
-            TextField("School", text: field($d, "school"))
+            labeled("School", "High school name", "school")
             Picker("Level", selection: field($d, "lvl")) { ForEach(["High school", "Middle school"], id: \.self) { Text($0).tag($0) } }
             Toggle("Active", isOn: boolField($d, "active"))
         }

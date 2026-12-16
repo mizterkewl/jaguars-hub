@@ -56,7 +56,9 @@ struct HighSchoolStatsView: View {
         (record(pid)?["seasons"].object ?? [:]).sorted { $0.key > $1.key }
     }
 
-    func save(_ e: SeasonEdit) {
+    func save(_ e: SeasonEdit) { Self.save(e, hub: hub) }
+
+    static func save(_ e: SeasonEdit, hub: HubStore) {
         hub.update("hsstats/" + e.pid) { d in
             var s = d["seasons"]?.object ?? [:]
             var line = e.data
@@ -181,14 +183,25 @@ struct HighSchoolStatsView: View {
     }
 
     func seasonRow(_ pid: String, _ season: String, _ l: JSON) -> some View {
+        HSSeasonRow(season: season, l: l) { editing = SeasonEdit(pid: pid, season: season, data: l, isNew: false) }
+    }
+}
+
+/// One high school season: totals, per-game scoring and the game log. Used on High School Stats and player pages.
+struct HSSeasonRow: View {
+    let season: String
+    let l: JSON
+    var onEdit: () -> Void = {}
+
+    var body: some View {
         let gp = l["gp"]?.int ?? 0
-        return VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Text(season).font(.jagNumber(17)).foregroundStyle(Color.jagGold)
                 Text(l["team"]?.str ?? "").font(.jagBody(13, weight: .semibold))
                 Spacer()
                 if let src = l["src"]?.str, !src.isEmpty { Tag(text: src.uppercased(), color: src == "manual" ? .jagMute : .jagBlue) }
-                Button { editing = SeasonEdit(pid: pid, season: season, data: l, isNew: false) } label: { Image(systemName: "pencil") }
+                Button { onEdit() } label: { Image(systemName: "pencil") }
                     .buttonStyle(.plain).foregroundStyle(Color.jagMute).help("Edit \(season)")
             }
             HStack(spacing: 0) {
@@ -221,6 +234,11 @@ struct HighSchoolStatsView: View {
         .padding(12)
         .background(Color.white.opacity(0.03), in: RoundedRectangle(cornerRadius: 14))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.line))
+    }
+
+    func ppg(_ l: JSON) -> Double {
+        let gp = l["gp"]?.double ?? 0
+        return gp > 0 ? (l["pts"]?.double ?? 0) / gp : 0
     }
 
     /// A total, or a dash when that stat was never recorded.
