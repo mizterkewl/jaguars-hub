@@ -55,6 +55,32 @@ struct MediaImage: View {
     }
 }
 
+/// The system player view (AVPlayerView / AVPlayerViewController). Used instead of SwiftUI's VideoPlayer,
+/// which crashes on macOS 27.4 when it is first shown.
+#if os(macOS)
+struct NativeVideoPlayer: NSViewRepresentable {
+    let player: AVPlayer
+    func makeNSView(context: Context) -> AVPlayerView {
+        let v = AVPlayerView()
+        v.controlsStyle = .floating
+        v.showsFullScreenToggleButton = true
+        v.player = player
+        return v
+    }
+    func updateNSView(_ v: AVPlayerView, context: Context) { if v.player !== player { v.player = player } }
+}
+#else
+struct NativeVideoPlayer: UIViewControllerRepresentable {
+    let player: AVPlayer
+    func makeUIViewController(context: Context) -> AVPlayerViewController {
+        let c = AVPlayerViewController()
+        c.player = player
+        return c
+    }
+    func updateUIViewController(_ c: AVPlayerViewController, context: Context) { if c.player !== player { c.player = player } }
+}
+#endif
+
 struct MediaPlayerView: View {
     let id: String
     @State private var player: AVPlayer?
@@ -62,7 +88,7 @@ struct MediaPlayerView: View {
     var body: some View {
         Group {
             if isVideo == true, let player {
-                VideoPlayer(player: player).onAppear { player.play() }.onDisappear { player.pause() }
+                NativeVideoPlayer(player: player).onAppear { player.play() }.onDisappear { player.pause() }
             } else if isVideo == false {
                 MediaImage(id: id, contentMode: .fit)
             } else {
