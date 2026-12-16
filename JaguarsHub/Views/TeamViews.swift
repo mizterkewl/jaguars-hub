@@ -50,6 +50,7 @@ struct RosterView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: compact ? 16 : 20) {
                 summary
+                VideoHighlightsSection()
                 filters(count: shown.count)
                 if shown.isEmpty {
                     EmptyState(icon: "person.3", title: hub.players.isEmpty ? "No players" : "No matches",

@@ -20,6 +20,7 @@ struct PlayerProfileView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     hero(p)
                     bio(p)
+                    VideoHighlightsSection(pid: pid)
                     jaguars
                     highSchool(p)
                 }
