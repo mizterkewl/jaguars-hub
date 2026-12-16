@@ -90,7 +90,8 @@ struct OrdersView: View {
                 catalog
                 howItWorks
             }
-            .padding(24)
+            .pagePadding()
+            .fitScreenWidth()
         }
         .jagPage("Store & Orders", "Rep the Jaguars")
         .toolbar {
@@ -106,7 +107,7 @@ struct OrdersView: View {
     // MARK: Header and totals
 
     var hero: some View {
-        HStack(spacing: 22) {
+        AdaptiveStack(spacing: 22, rowAlignment: .center) {
             HStack(spacing: -26) {
                 ForEach(["uniform-black-front.jpg", "sweat-suit-front.jpg", "quarter-zip-front.jpg"], id: \.self) { f in
                     AsyncImage(url: URL(string: Store.site + f)) { $0.image?.resizable().scaledToFill() }
@@ -117,10 +118,12 @@ struct OrdersView: View {
             }
             VStack(alignment: .leading, spacing: 8) {
                 Kicker(text: "Official team gear", color: .jagCyan)
-                Text("REP THE JAGUARS").font(.jagDisplay(30)).foregroundStyle(.white).neon(.jagPink, radius: 14)
-                Text("Official Jaguars Academy Elite gear in pink, blue and black. Families send order requests from jaguarshq.com; track and confirm them here.")
-                    .font(.jagBody(13.5)).foregroundStyle(Color.jagMute).fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 8) {
+                Text("REP THE JAGUARS").font(.jagDisplay(Platform.isPhone ? 24 : 30)).foregroundStyle(.white).neon(.jagPink, radius: 14)
+                if !Platform.isPhone {
+                    Text("Official Jaguars Academy Elite gear in pink, blue and black. Families send order requests from jaguarshq.com; track and confirm them here.")
+                        .font(.jagBody(13.5)).foregroundStyle(Color.jagMute).fixedSize(horizontal: false, vertical: true)
+                }
+                FlowRow(spacing: 8) {
                     Button { newRequest = true } label: { Label("New Request", systemImage: "plus") }.buttonStyle(.jagProminent)
                     Link(destination: URL(string: Store.site)!) { Label("Open Website Store", systemImage: "safari") }
                         .buttonStyle(.jag(.jagBlue, prominent: false))
@@ -129,7 +132,7 @@ struct OrdersView: View {
                 }
             }
         }
-        .padding(24)
+        .pagePadding()
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(LinearGradient(colors: [Color.jagPink.opacity(0.16), Color.jagBlue.opacity(0.10), .clear], startPoint: .topLeading, endPoint: .bottomTrailing),
                     in: RoundedRectangle(cornerRadius: 26))
@@ -142,7 +145,7 @@ struct OrdersView: View {
         let unpaid = open.filter { ["New", "Confirmed"].contains($0.o["status"]?.str ?? "New") }
         let toOrder = open.filter { ($0.o["status"]?.str ?? "New") == "Paid" }
         let pickup = open.filter { ($0.o["status"]?.str ?? "New") == "Ready for pickup" }
-        return HStack(spacing: 12) {
+        return TileRow(spacing: 12) {
             GlowStat(value: "\(open.count)", label: "Open requests", color: .jagPink).jagCard(padding: 16, radius: 20, accent: .jagPink)
             GlowStat(value: Store.money(open.map { total($0.o) }.reduce(0, +)), label: "Open total", color: .jagGold).jagCard(padding: 16, radius: 20, accent: .jagGold)
             GlowStat(value: "\(unpaid.count)", label: "Waiting on payment", color: .jagBlue).jagCard(padding: 16, radius: 20, accent: .jagBlue)
@@ -238,8 +241,7 @@ struct OrdersView: View {
              "Parent: \(o["parent"]?.str ?? "") \(o["phone"]?.str ?? "") \(o["email"]?.str ?? "")", detail(o), "Status: \(o["status"]?.str ?? "New")"]
                 .filter { !$0.isEmpty }.joined(separator: "\n")
         }.joined(separator: "\n\n----\n\n")
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text.isEmpty ? "No open orders" : text, forType: .string)
+        Platform.copy(text.isEmpty ? "No open orders" : text)
     }
 
     // MARK: Catalog
@@ -248,7 +250,7 @@ struct OrdersView: View {
         HomeSection(title: "Team Gear", icon: "tshirt.fill", color: .jagGold) {
             Text("\(Store.products.count) items · same lineup and prices as jaguarshq.com").font(.jagBody(12)).foregroundStyle(Color.jagMute)
         } content: {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 210), spacing: 14)], spacing: 14) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: Platform.gridMin(210, phone: 150)), spacing: 14)], spacing: 14) {
                 ForEach(Store.products) { p in productCard(p) }
             }
             Text("Model photos are AI-generated previews made from the team's designs, so real gear may look slightly different.")
@@ -287,7 +289,7 @@ struct OrdersView: View {
             ("Gear is ordered in team batches, so allow a few weeks.", .jagGreen),
             ("Pick up at practice at Truman High School or Co-op City.", .jagGold),
         ]
-        return HStack(alignment: .top, spacing: 14) {
+        return AdaptiveStack(spacing: 14) {
             HomeSection(title: "How Ordering Works", icon: "list.number", color: .jagBlue) { EmptyView() } content: {
                 ForEach(Array(steps.enumerated()), id: \.offset) { i, s in
                     HStack(alignment: .top, spacing: 12) {

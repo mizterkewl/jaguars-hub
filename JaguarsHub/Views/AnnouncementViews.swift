@@ -5,6 +5,7 @@ import SwiftUI
 struct AnnouncementsSection: View {
     @EnvironmentObject var hub: HubStore
     @EnvironmentObject var nav: Navigator
+    @Environment(\.isCompact) private var compact
     @State private var editing: Doc?
     @State private var creating = false
     @State private var deleting: Doc?
@@ -23,15 +24,18 @@ struct AnnouncementsSection: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
                 Image(systemName: "megaphone.fill").font(.system(size: 18, weight: .bold)).foregroundStyle(Color.jagGold).neon(.jagGold, radius: 8)
-                Text("ANNOUNCEMENTS").font(.jagDisplay(18)).foregroundStyle(Color.jagInk).neon(.jagGold, radius: 8)
+                Text("ANNOUNCEMENTS").font(.jagDisplay(compact ? 15 : 18)).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(Color.jagInk).neon(.jagGold, radius: 8)
                 if !current.isEmpty { Tag(text: "\(current.count) active", color: .jagGold) }
                 Spacer()
                 if all.count != current.count {
                     Button(showAll ? "Hide Expired" : "Show Expired (\(all.count - current.count))") { showAll.toggle() }
                         .buttonStyle(.jag(.jagGold, prominent: false, compact: true))
                 }
-                Button { creating = true } label: { Label("New Announcement", systemImage: "plus") }
+                Button { creating = true } label: {
+                    if compact { Image(systemName: "plus") } else { Label("New Announcement", systemImage: "plus") }
+                }
                     .buttonStyle(.jag(.jagGold, compact: true))
+                    .accessibilityLabel("New Announcement")
             }
             if shown.isEmpty {
                 HStack(spacing: 10) {
@@ -44,7 +48,7 @@ struct AnnouncementsSection: View {
                 ForEach(shown) { row($0) }
             }
         }
-        .padding(20)
+        .padding(compact ? 14 : 20)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(LinearGradient(colors: [Color.jagGold.opacity(0.12), Color.jagPink.opacity(0.08), .clear],
                                    startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 24))
@@ -62,7 +66,7 @@ struct AnnouncementsSection: View {
     func row(_ d: Doc) -> some View {
         let important = d["priority"].str == "important"
         let accent: Color = important ? .jagPink : .jagGold
-        return HStack(alignment: .top, spacing: 14) {
+        return HStack(alignment: .top, spacing: compact ? 10 : 14) {
             RoundedRectangle(cornerRadius: 2).fill(accent).frame(width: 4).neon(accent, radius: 6)
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
@@ -75,7 +79,8 @@ struct AnnouncementsSection: View {
                 if !photos.isEmpty {
                     HStack(spacing: 8) {
                         ForEach(photos, id: \.self) { id in
-                            MediaImage(id: id).frame(width: 150, height: 110).clipShape(RoundedRectangle(cornerRadius: 10))
+                            MediaImage(id: id).frame(minWidth: 0, maxWidth: compact ? .infinity : 150).frame(height: compact ? 120 : 110)
+                                .clipShape(RoundedRectangle(cornerRadius: 10))
                         }
                     }
                 }
@@ -97,7 +102,17 @@ struct AnnouncementsSection: View {
             .contentShape(Rectangle())
             .onTapGesture { nav.openNews(d.path) }
             .help("Open on the News page")
-            Spacer(minLength: 8)
+            Spacer(minLength: compact ? 0 : 8)
+            if compact {
+                Menu {
+                    Button("Open on News page", systemImage: "arrow.up.right.square") { nav.openNews(d.path) }
+                    Button(d["pinned"].bool ? "Unpin" : "Pin to the top", systemImage: d["pinned"].bool ? "pin.slash" : "pin") {
+                        hub.update(d.path) { $0["pinned"] = .bool(!d["pinned"].bool) }
+                    }
+                    Button("Edit", systemImage: "pencil") { editing = d }
+                    Button("Delete", systemImage: "trash", role: .destructive) { deleting = d }
+                } label: { Image(systemName: "ellipsis.circle").font(.system(size: 18)).foregroundStyle(Color.jagMute) }
+            } else {
             HStack(spacing: 4) {
                 Button { nav.openNews(d.path) } label: { Image(systemName: "arrow.up.right.square") }.help("Open on the News page")
                 Button { hub.update(d.path) { $0["pinned"] = .bool(!d["pinned"].bool) } } label: {
@@ -107,8 +122,9 @@ struct AnnouncementsSection: View {
                 Button { deleting = d } label: { Image(systemName: "trash") }.help("Delete")
             }
             .buttonStyle(.plain).foregroundStyle(Color.jagMute).font(.system(size: 13))
+            }
         }
-        .padding(14)
+        .padding(compact ? 12 : 14)
         .background(Color.white.opacity(0.035), in: RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.line))
         .opacity(expired(d) ? 0.55 : 1)

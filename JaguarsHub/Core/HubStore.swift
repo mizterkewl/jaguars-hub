@@ -62,6 +62,15 @@ final class HubStore: ObservableObject {
     // MARK: Session
 
     func start() async {
+        #if DEBUG
+        // Test aid for the simulator: open from the saved copy without signing in. Debug builds only.
+        if CommandLine.arguments.contains("-offlinePreview") {
+            syncText = "Preview (offline)"
+            let a = CommandLine.arguments
+            if let i = a.firstIndex(of: "-section"), i + 1 < a.count, let s = Section(rawValue: a[i + 1]) { Navigator.shared.section = s }
+            return
+        }
+        #endif
         if await Supabase.shared.hasSession {
             await determineRole()
         } else {

@@ -145,7 +145,7 @@ struct PlaybookView: View {
                 }
             }
             .searchable(text: $search, placement: .sidebar, prompt: "Search plays")
-            .frame(minWidth: 220, idealWidth: 250, maxWidth: 340)
+            .macFrame(minWidth: 220, idealWidth: 250, maxWidth: 340)
             Group {
                 if let s = selection, let p = hub.plays[s] {
                     PlayDetail(id: s, play: p) { editing = (s, p) }.id(s)
@@ -156,7 +156,7 @@ struct PlaybookView: View {
                     EmptyState(icon: "pencil.and.scribble", title: "Pick a play", message: "Choose a play from the list.")
                 }
             }
-            .frame(minWidth: 520, maxWidth: .infinity, maxHeight: .infinity)
+            .macFrame(minWidth: 520, maxWidth: .infinity, maxHeight: .infinity)
         }
         .jagPage("Playbook")
         .toolbar {
@@ -225,6 +225,7 @@ struct PlayDetail: View {
                 }
             }
             .padding(20)
+            .fitScreenWidth()
         }
         .confirmDelete("this play", isPresented: $deleting) {
             Task { do { try await hub.deletePlay(id) } catch { hub.errorText = error.localizedDescription } }
@@ -292,7 +293,7 @@ struct PlayEditor: View {
             }
             .padding(14)
         }
-        .frame(minWidth: 820, minHeight: 700)
+        .macFrame(minWidth: 820, minHeight: 700)
     }
 
     var diagramEditor: some View {
@@ -347,7 +348,7 @@ struct PlayEditor: View {
             VStack(alignment: .leading, spacing: 10) {
                 let files = draft["files"]?.array ?? []
                 if files.isEmpty { Text("Add a video or photos for this play.").foregroundStyle(Color.jagMute) }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 200))], spacing: 10) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: Platform.gridMin(200, phone: 150)))], spacing: 10) {
                     ForEach(Array(files.enumerated()), id: \.offset) { i, f in
                         MediaImage(id: f["id"]?.str ?? "").frame(height: 140).clipShape(RoundedRectangle(cornerRadius: 8))
                             .overlay(alignment: .topTrailing) {
@@ -360,6 +361,7 @@ struct PlayEditor: View {
                 Button(busy ? "Uploading…" : "Add Video or Photos…") { picking = true }.disabled(busy)
             }
             .padding(16)
+            .fitScreenWidth()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .fileImporter(isPresented: $picking, allowedContentTypes: [.movie, .image], allowsMultipleSelection: true) { r in

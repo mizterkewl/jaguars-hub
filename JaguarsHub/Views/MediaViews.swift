@@ -23,14 +23,14 @@ struct GalleryView: View {
     var body: some View {
         ScrollView {
             if items.isEmpty { EmptyState(icon: "photo.on.rectangle", title: "No photos yet", message: "Add photos and videos with + or drag them here.").frame(height: 400) }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: 8)], spacing: 8) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: Platform.gridMin(170, phone: 110)), spacing: 8)], spacing: 8) {
                 ForEach(items) { g in
                     MediaImage(id: g["asset"].str)
-                        .frame(minWidth: 170, maxWidth: .infinity, minHeight: 150, maxHeight: 150)
+                        .frame(minWidth: Platform.isPhone ? 0 : 170, maxWidth: .infinity, minHeight: Platform.isPhone ? 120 : 150, maxHeight: Platform.isPhone ? 120 : 150)
                         .clipped()
                         .overlay(alignment: .bottomLeading) {
                             let cap = g["caption"].str.isEmpty ? g["title"].str : g["caption"].str
-                            if !cap.isEmpty {
+                            if !cap.isEmpty && !Platform.isPhone {
                                 Text(cap).font(.jagBody(12)).lineLimit(1).padding(6).frame(maxWidth: .infinity, alignment: .leading)
                                     .background(.black.opacity(0.55)).foregroundStyle(.white)
                             }
@@ -50,7 +50,8 @@ struct GalleryView: View {
                         .contextMenu { Button("Delete", role: .destructive) { remove([g]) } }
                 }
             }
-            .padding(12)
+            .padding(Platform.isPhone ? 8 : 12)
+            .fitScreenWidth()
         }
         .overlay { if dropping { RoundedRectangle(cornerRadius: 12).stroke(Color.jagPink, lineWidth: 3).padding(4) } }
         .onDrop(of: [.fileURL], isTargeted: $dropping) { providers in
@@ -122,7 +123,7 @@ struct MediaDetail: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            MediaPlayerView(id: doc["asset"].str).frame(minWidth: 720, minHeight: 480).background(.black)
+            MediaPlayerView(id: doc["asset"].str).macFrame(minWidth: 720, minHeight: 480).background(.black)
             HStack {
                 Button { step(-1) } label: { Image(systemName: "chevron.left") }.keyboardShortcut(.leftArrow, modifiers: [])
                 Button { step(1) } label: { Image(systemName: "chevron.right") }.keyboardShortcut(.rightArrow, modifiers: [])
@@ -190,25 +191,35 @@ struct NewsView: View {
         switch d["cat"].str { case "Shout-out": return .jagPink; case "Tournament": return .jagGold; case "College": return .jagGreen; default: return .jagCyan }
     }
 
+    @Environment(\.isCompact) private var compact
+    /// iPhone only: showing one story full screen instead of the list.
+    @State private var reading = false
+
     var body: some View {
         let items = Self.stories(hub)
         let selected = items.first { $0.path == nav.newsArticle } ?? items.first
-        HStack(spacing: 0) {
-            List(selection: Binding(get: { selected?.path }, set: { nav.newsArticle = $0 })) {
-                if items.isEmpty { EmptyState(icon: "newspaper", title: "No news", message: "Post team news and shout-outs with +.") }
-                ForEach(items) { n in row(n).tag(n.path).contextMenu { menu(n) } }
-            }
-            .frame(width: 330)
-            Divider()
-            if let selected {
-                NewsArticleView(doc: selected, others: items.filter { $0.path != selected.path },
-                                open: { nav.newsArticle = $0.path }, viewPhoto: { viewingPhoto = PhotoView(id: $0, title: selected["title"].str) },
-                                edit: { if Self.isAnnouncement(selected) { editingAnnouncement = selected } else { editing = selected } })
-                    .id(selected.path)
+        Group {
+            if compact {
+                if reading, let selected {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Button { reading = false } label: { Label("All stories", systemImage: "chevron.left") }
+                            .buttonStyle(.jag(.jagCyan, prominent: false, compact: true))
+                            .padding(.horizontal, 14).padding(.vertical, 8)
+                        article(selected, items)
+                    }
+                } else {
+                    storyList(items, selected: nil)
+                }
             } else {
-                Spacer()
+                HStack(spacing: 0) {
+                    storyList(items, selected: selected).frame(width: 330)
+                    Divider()
+                    if let selected { article(selected, items) } else { Spacer() }
+                }
             }
         }
+        .onAppear { if compact && nav.newsArticle != nil { reading = true } }
+        .onChange(of: nav.newsArticle) { p in if compact && p != nil { reading = true } }
         .jagPage("News", "\(items.count) stories")
         .toolbar { Button { adding = true } label: { Label("New Post", systemImage: "plus") }.keyboardShortcut("n") }
         .sheet(isPresented: $adding) { SimplePostEditor(collection: "news", doc: nil, cats: Self.cats, bodyKey: "body", news: true) }
@@ -216,7 +227,7 @@ struct NewsView: View {
         .sheet(item: $editingAnnouncement) { AnnouncementEditor(doc: $0) }
         .sheet(item: $viewingPhoto) { v in
             VStack(spacing: 0) {
-                MediaImage(id: v.id, contentMode: .fit).frame(minWidth: 640, minHeight: 640).background(.black)
+                MediaImage(id: v.id, contentMode: .fit).macFrame(minWidth: 640, minHeight: 640).background(.black)
                 HStack {
                     Text(v.title).font(.jagBody(15, weight: .semibold))
                     Spacer()
@@ -227,6 +238,20 @@ struct NewsView: View {
         .confirmDelete("this post", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
             if let d = deleting { hub.delete(d.path) }
         }
+    }
+
+    func storyList(_ items: [Doc], selected: Doc?) -> some View {
+        List(selection: Binding(get: { selected?.path }, set: { nav.newsArticle = $0; if compact && $0 != nil { reading = true } })) {
+            if items.isEmpty { EmptyState(icon: "newspaper", title: "No news", message: "Post team news and shout-outs with +.") }
+            ForEach(items) { n in row(n).tag(n.path).contextMenu { menu(n) } }
+        }
+    }
+
+    func article(_ selected: Doc, _ items: [Doc]) -> some View {
+        NewsArticleView(doc: selected, others: items.filter { $0.path != selected.path },
+                        open: { nav.newsArticle = $0.path }, viewPhoto: { viewingPhoto = PhotoView(id: $0, title: selected["title"].str) },
+                        edit: { if Self.isAnnouncement(selected) { editingAnnouncement = selected } else { editing = selected } })
+            .id(selected.path)
     }
 
     func row(_ n: Doc) -> some View {
@@ -313,13 +338,14 @@ struct NewsArticleView: View {
                 if !others.isEmpty {
                     Divider().padding(.vertical, 6)
                     Kicker(text: "More news")
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 12)], spacing: 12) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: Platform.gridMin(200, phone: 150)), spacing: 12)], spacing: 12) {
                         ForEach(others.prefix(6)) { o in card(o) }
                     }
                 }
             }
             .padding(28)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .fitScreenWidth()
         }
     }
 
@@ -388,7 +414,7 @@ struct RegistrationsView: View {
             }
         }
         .jagPage("Registrations")
-        .toolbar { Toggle("Show reviewed", isOn: $showDone).toggleStyle(.checkbox) }
+        .toolbar { Toggle("Show reviewed", isOn: $showDone).checkboxToggle() }
     }
 
     func kidLine(_ k: JSON) -> String {

@@ -17,14 +17,14 @@ struct EmptyState: View {
 struct MediaImage: View {
     let id: String
     var contentMode: ContentMode = .fill
-    @State private var image: NSImage?
+    @State private var image: PlatformImage?
     @State private var failed = false
     @State private var isVideo = false
 
     var body: some View {
         ZStack {
             if let image {
-                Image(nsImage: image).resizable().aspectRatio(contentMode: contentMode)
+                Image(platformImage: image).resizable().aspectRatio(contentMode: contentMode)
             } else if failed {
                 Image(systemName: "photo").font(.title).foregroundStyle(.tertiary)
             } else {
@@ -47,9 +47,9 @@ struct MediaImage: View {
             gen.appliesPreferredTrackTransform = true
             gen.maximumSize = CGSize(width: 800, height: 800)
             if let cg = try? gen.copyCGImage(at: CMTime(seconds: 0.5, preferredTimescale: 600), actualTime: nil) {
-                image = NSImage(cgImage: cg, size: .zero)
+                image = Platform.image(cg: cg)
             } else { failed = true }
-        } else if let data = await Task.detached(operation: { try? Data(contentsOf: url) }).value, let img = NSImage(data: data) {
+        } else if let data = await Task.detached(operation: { try? Data(contentsOf: url) }).value, let img = Platform.image(data) {
             image = img
         } else { failed = true }
     }
@@ -149,7 +149,7 @@ struct EditorSheet<Content: View>: View {
             }
             .padding(16)
         }
-        .frame(minWidth: 480, minHeight: 380)
+        .macFrame(minWidth: 480, minHeight: 380)
         .background(JagBackground())
         .preferredColorScheme(.dark)
     }
@@ -205,7 +205,7 @@ struct StatsLeaders: View {
     var minWidth: CGFloat = 200
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: minWidth), spacing: 12)], alignment: .leading, spacing: 12) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: Platform.isPhone ? 280 : minWidth), spacing: 12)], alignment: .leading, spacing: 12) {
             ForEach(boards) { board($0) }
         }
     }

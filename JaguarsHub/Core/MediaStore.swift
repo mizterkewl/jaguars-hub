@@ -1,5 +1,4 @@
 import Foundation
-import AppKit
 import UniformTypeIdentifiers
 
 /// Photos and videos: cached on this Mac, fetched from the Supabase "hub-media" bucket when missing.

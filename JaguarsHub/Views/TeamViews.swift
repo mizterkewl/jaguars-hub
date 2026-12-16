@@ -21,7 +21,7 @@ struct RosterView: View {
             if players.isEmpty {
                 EmptyState(icon: "person.3", title: "No players", message: "Add players with the + button.").frame(height: 400)
             }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 14)], spacing: 14) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: Platform.gridMin(220, phone: 160)), spacing: 14)], spacing: 14) {
                 ForEach(players) { p in
                     PlayerCard(p: p)
                         .opacity(p["active"].bool ? 1 : 0.5)
@@ -39,7 +39,7 @@ struct RosterView: View {
         .searchable(text: $search, prompt: "Search players")
         .jagPage("Roster", "\(hub.players.filter { $0["active"].bool }.count) active")
         .toolbar {
-            Toggle("Show inactive", isOn: $showInactive).toggleStyle(.checkbox)
+            Toggle("Show inactive", isOn: $showInactive).checkboxToggle()
             Button { adding = true } label: { Label("Add Player", systemImage: "plus") }.keyboardShortcut("n")
         }
         .sheet(isPresented: $adding) { PlayerEditor(doc: nil) }
@@ -171,12 +171,12 @@ struct GamesView: View {
                     .contextMenu { Button("Delete Game", role: .destructive) { deleting = g } }
                 }
             }
-            .frame(minWidth: 240, idealWidth: 280, maxWidth: 360)
+            .macFrame(minWidth: 240, idealWidth: 280, maxWidth: 360)
             Group {
                 if let s = selection, hub.docs[s] != nil { BoxScoreEditor(path: s).id(s) }
                 else { EmptyState(icon: "sportscourt", title: "Pick a game", message: "Select a game to see or enter its box score.") }
             }
-            .frame(minWidth: 520, maxWidth: .infinity, maxHeight: .infinity)
+            .macFrame(minWidth: 520, maxWidth: .infinity, maxHeight: .infinity)
         }
         .jagPage("Games & Box Scores")
         .toolbar { Button { adding = true } label: { Label("New Game", systemImage: "plus") }.keyboardShortcut("n") }
@@ -295,6 +295,7 @@ struct BoxScoreEditor: View {
                 }
             }
             .padding(20)
+            .fitScreenWidth()
         }
         .sheet(isPresented: $details) { GameEditor(doc: hub.doc(path)) }
     }
@@ -372,7 +373,7 @@ struct StatsView: View {
         let ls = lines
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                if games.isEmpty { noGamesCard }
+                if games.isEmpty && !Platform.isPhone { noGamesCard }
                 leaders(ls)
                 HomeSection(title: "Stats Leaders", icon: "trophy.fill", color: .jagGold) {
                     Text(kind == "All" ? "All games" : kind + " games").font(.jagBody(12)).foregroundStyle(Color.jagMute)
@@ -383,12 +384,13 @@ struct StatsView: View {
                 if ls.isEmpty {
                     EmptyState(icon: "chart.bar.xaxis", title: "No stats yet", message: "High school box scores will show here.").frame(height: 300)
                 } else {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 420), spacing: 14)], spacing: 14) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: Platform.gridMin(420, phone: 300)), spacing: 14)], spacing: 14) {
                         ForEach(ls) { playerCard($0) }
                     }
                 }
             }
-            .padding(24)
+            .pagePadding()
+            .fitScreenWidth()
         }
         .jagPage("Season Stats", kind == "All" ? "All games" : kind + " games")
         .toolbar {
@@ -436,7 +438,7 @@ struct StatsView: View {
         let gs = games
         let w = gs.filter { $0["us"].int > $0["them"].int }.count, l = gs.filter { $0["us"].int < $0["them"].int }.count
         let pf = gs.isEmpty ? "—" : String(format: "%.1f", Double(gs.map { $0["us"].int }.reduce(0, +)) / Double(gs.count))
-        return HStack(spacing: 12) {
+        return TileRow(spacing: 12) {
             best("Points per game", \.ppg, .jagPink)
             best("Rebounds per game", \.rpg, .jagCyan)
             best("Assists per game", \.apg, .jagGold)
@@ -462,7 +464,7 @@ struct StatsView: View {
             Button { kind = "Scrimmage" } label: { Label("All scrimmage stats", systemImage: "arrow.right") }
                 .buttonStyle(.jag(.jagBlue, prominent: false, compact: true))
         } content: {
-            HStack(spacing: 12) {
+            TileRow(spacing: 12) {
                 GlowStat(value: "\(w)-\(l)", label: "Scrimmage record", color: .jagGreen).jagCard(padding: 14, radius: 18)
                 GlowStat(value: avg("us"), label: "Points for / game", color: .jagPink).jagCard(padding: 14, radius: 18)
                 GlowStat(value: avg("them"), label: "Points against / game", color: .jagBlue).jagCard(padding: 14, radius: 18)

@@ -4,9 +4,9 @@
 #   scripts/release.sh 3.1.0 "What changed in this version"
 #   scripts/release.sh --install-only      # put the latest GitHub release on this Mac
 #
-# Steps: bump version and build number, build a universal (Apple Silicon + Intel) app, zip it,
-# install that same zip to /Applications, commit, tag vX.Y.Z, push, create the GitHub release,
-# then delete the build and temp files.
+# Steps: bump version and build number, build a universal (Apple Silicon + Intel) Mac app and an
+# iPhone/iPad app (.ipa), install the Mac zip to /Applications, commit, tag vX.Y.Z, push, create the
+# GitHub release with both downloads, then delete the build and temp files.
 set -euo pipefail
 
 REPO="mizterkewl/jaguars-hub"
@@ -46,11 +46,19 @@ BUILD=$(( $(grep -m1 -o 'CURRENT_PROJECT_VERSION = [0-9]*' "$PBX" | grep -o '[0-
 sed -i '' -E "s/MARKETING_VERSION = [0-9.]+;/MARKETING_VERSION = $VERSION;/g; s/CURRENT_PROJECT_VERSION = [0-9]+;/CURRENT_PROJECT_VERSION = $BUILD;/g" "$PBX"
 echo "Version $VERSION (build $BUILD)"
 
-# 2. Universal build and zip
-xcodebuild -project JaguarsHub.xcodeproj -scheme JaguarsHub -configuration Release \
+# 2. Universal Mac build and zip
+xcodebuild -project JaguarsHub.xcodeproj -scheme JaguarsHub -configuration Release -destination 'generic/platform=macOS' \
   -derivedDataPath "$WORK/dd" ONLY_ACTIVE_ARCH=NO ARCHS="arm64 x86_64" build -quiet
 ZIP="$WORK/Jaguars-Hub-$VERSION-mac.zip"
 ditto -c -k --sequesterRsrc --keepParent "$WORK/dd/Build/Products/Release/$APP_NAME.app" "$ZIP"
+
+# 2b. iPhone/iPad build, packed as an unsigned .ipa (a sideloading tool signs it with your Apple ID)
+xcodebuild -project JaguarsHub.xcodeproj -scheme JaguarsHub -configuration Release -destination 'generic/platform=iOS' \
+  -derivedDataPath "$WORK/dd" CODE_SIGNING_ALLOWED=NO build -quiet
+mkdir -p "$WORK/ipa/Payload"
+ditto "$WORK/dd/Build/Products/Release-iphoneos/$APP_NAME.app" "$WORK/ipa/Payload/$APP_NAME.app"
+IPA="$WORK/Jaguars-Hub-$VERSION-ios.ipa"
+(cd "$WORK/ipa" && zip -qry "$IPA" Payload)
 
 # 3. This Mac gets the exact zip that goes on GitHub
 install_zip "$ZIP"
@@ -60,10 +68,13 @@ git add -A
 git commit -q -m "Release $VERSION" -m "$NOTES"
 git tag "v$VERSION"
 git push -q origin main "v$VERSION"
-gh release create "v$VERSION" "$ZIP" --repo "$REPO" --title "$APP_NAME $VERSION" --notes "$NOTES
+gh release create "v$VERSION" "$ZIP" "$IPA" --repo "$REPO" --title "$APP_NAME $VERSION" --notes "$NOTES
 
-### Install
-Download the zip below, open it and drag **$APP_NAME.app** into **Applications**. The first time only, right-click the app, choose **Open**, then **Open** again."
+### Install on a Mac
+Download **Jaguars-Hub-$VERSION-mac.zip**, open it and drag **$APP_NAME.app** into **Applications**. The first time only, right-click the app, choose **Open**, then **Open** again.
+
+### Install on iPhone or iPad
+Download **Jaguars-Hub-$VERSION-ios.ipa** and install it with a sideloading tool such as [Sideloadly](https://sideloadly.io) or [AltStore](https://altstore.io), signing in with your own Apple ID. With a free Apple ID the app must be refreshed every 7 days. Needs iOS/iPadOS 18 or later."
 
 open "/Applications/$APP_NAME.app"
 echo "Done: $VERSION is on this Mac and at https://github.com/$REPO/releases/tag/v$VERSION"

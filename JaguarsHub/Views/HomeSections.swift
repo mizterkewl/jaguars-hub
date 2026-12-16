@@ -8,18 +8,23 @@ struct HomeSection<Actions: View, Content: View>: View {
     var color: Color = .jagPink
     @ViewBuilder var actions: Actions
     @ViewBuilder var content: Content
+    @Environment(\.isCompact) private var compact
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
                 Image(systemName: icon).font(.system(size: 17, weight: .bold)).foregroundStyle(color).neon(color, radius: 8)
-                Text(title.uppercased()).font(.jagDisplay(18)).foregroundStyle(Color.jagInk).neon(color, radius: 8)
+                Text(title.uppercased()).font(.jagDisplay(compact ? 16 : 18)).foregroundStyle(Color.jagInk).neon(color, radius: 8)
+                    .lineLimit(1).minimumScaleFactor(0.7)
                 Spacer()
-                actions
+                if !compact { actions }
+            }
+            if compact {   // on iPhone the buttons go on their own line under the title
+                ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) { actions } }
             }
             content
         }
-        .padding(20)
+        .padding(compact ? 14 : 20)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(LinearGradient(colors: [color.opacity(0.10), .clear], startPoint: .topLeading, endPoint: .bottomTrailing),
                     in: RoundedRectangle(cornerRadius: 24))
@@ -74,7 +79,7 @@ struct HomeStatsSection: View {
                 Text("Tournament").tag("Jaguars")
                 Text("High School").tag("High School")
             }
-            .pickerStyle(.segmented).labelsHidden().frame(width: 220)
+            .pickerStyle(.segmented).labelsHidden().frame(width: 220).fixedSize()
             Button(mode == "Jaguars" ? "Season Stats" : "High School Stats") { nav.section = mode == "Jaguars" ? .stats : .hsstats }
                 .buttonStyle(.jag(.jagBlue, prominent: false, compact: true))
         } content: {
@@ -105,7 +110,7 @@ struct HomeStatsSection: View {
         let w = games.filter { $0["us"].int > $0["them"].int }.count
         let l = games.filter { $0["us"].int < $0["them"].int }.count
         let pf = games.map { $0["us"].int }.reduce(0, +), pa = games.map { $0["them"].int }.reduce(0, +)
-        HStack(spacing: 12) {
+        TileRow(spacing: 12, compactColumns: 2) {
             GlowStat(value: "\(w)-\(l)", label: "Record", color: .jagGreen).jagCard(padding: 14, radius: 18)
             GlowStat(value: games.isEmpty ? "—" : String(format: "%.1f", Double(pf) / Double(games.count)), label: "Points for / game", color: .jagPink)
                 .jagCard(padding: 14, radius: 18)
@@ -199,7 +204,7 @@ struct HighlightPlayer: View {
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.jag)
             }
             MediaPlayerView(id: doc["asset"].str)
-                .frame(minWidth: 760, minHeight: 430)
+                .macFrame(minWidth: 760, minHeight: 430)
                 .background(Color.black, in: RoundedRectangle(cornerRadius: 14))
                 .clipShape(RoundedRectangle(cornerRadius: 14))
             if !doc["desc"].str.isEmpty { Text(doc["desc"].str).font(.jagBody(13.5)).foregroundStyle(Color.jagMute) }
@@ -312,7 +317,7 @@ struct CollegeSection: View {
             Button { addingDeadline = true } label: { Label("Add Deadline", systemImage: "plus") }
                 .buttonStyle(.jag(.jagCyan, compact: true))
         } content: {
-            HStack(alignment: .top, spacing: 12) {
+            AdaptiveStack(spacing: 12) {
                 column("Commitments", .jagGold) {
                     if commitments.isEmpty { empty("No commitments posted yet.") }
                     ForEach(commitments.prefix(4)) { c in
@@ -367,7 +372,7 @@ struct CollegeSection: View {
                     }
                 }
             }
-            HStack(spacing: 8) {
+            FlowRow(spacing: 8) {
                 ForEach(Self.links, id: \.0) { name, url, icon in
                     if let u = URL(string: url) {
                         Link(destination: u) {

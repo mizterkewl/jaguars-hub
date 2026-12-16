@@ -3,7 +3,11 @@ import UserNotifications
 
 @main
 struct JaguarsHubApp: App {
+    #if os(macOS)
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
+    #else
+    @UIApplicationDelegateAdaptor(AppDelegate.self) var delegate
+    #endif
     @StateObject private var hub = HubStore()
     @StateObject private var inbox = InboxStore()
     @StateObject private var nav = Navigator.shared
@@ -16,9 +20,10 @@ struct JaguarsHubApp: App {
                 .environmentObject(hub)
                 .environmentObject(inbox)
                 .environmentObject(nav)
-                .frame(minWidth: 940, minHeight: 600)
+                .macFrame(minWidth: 940, minHeight: 600)
                 .tint(.jagPink)
         }
+        #if os(macOS)
         .windowToolbarStyle(.unified(showsTitle: false))
         .commands {
             CommandGroup(replacing: .newItem) {}
@@ -37,12 +42,16 @@ struct JaguarsHubApp: App {
                     .disabled(hub.role == .signedOut)
             }
         }
+        #endif
+        #if os(macOS)
         Settings {
             SettingsView().environmentObject(hub).frame(width: 440)
         }
+        #endif
     }
 }
 
+#if os(macOS)
 final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     func applicationDidFinishLaunching(_ n: Notification) {
         UNUserNotificationCenter.current().delegate = self
@@ -61,6 +70,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         done()
     }
 }
+#else
+final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    func application(_ a: UIApplication, didFinishLaunchingWithOptions o: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        UNUserNotificationCenter.current().delegate = self
+        return true
+    }
+    func userNotificationCenter(_ c: UNUserNotificationCenter, willPresent n: UNNotification,
+                                withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
+        done([.banner, .sound])
+    }
+    func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive r: UNNotificationResponse,
+                                withCompletionHandler done: @escaping () -> Void) {
+        if let t = r.notification.request.content.userInfo["thread"] as? String {
+            Task { @MainActor in Navigator.shared.section = .inbox; Navigator.shared.openThread = t }
+        }
+        done()
+    }
+}
+#endif
 
 @MainActor
 final class Navigator: ObservableObject {

@@ -6,6 +6,7 @@ struct HomeView: View {
     @EnvironmentObject var hub: HubStore
     @EnvironmentObject var inbox: InboxStore
     @EnvironmentObject var nav: Navigator
+    @Environment(\.isCompact) private var compact
 
     var upcoming: [Doc] {
         hub.list("schedule").filter { $0.key != "_meta" && $0["date"].str >= Dates.today }
@@ -21,14 +22,14 @@ struct HomeView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                HStack(spacing: 26) {
-                    Logo().frame(width: 132, height: 132).neon(.jagPink, radius: 26)
+                AdaptiveStack(spacing: compact ? 14 : 26, rowAlignment: .center) {
+                    Logo().frame(width: compact ? 84 : 132, height: compact ? 84 : 132).neon(.jagPink, radius: 26)
                     VStack(alignment: .leading, spacing: 8) {
                         Kicker(text: Date().formatted(.dateTime.weekday(.wide).month(.wide).day()), color: .jagCyan)
-                        Text("JAGUARS ACADEMY ELITE").font(.jagDisplay(34)).foregroundStyle(Color.white)
+                        Text("JAGUARS ACADEMY ELITE").font(.jagDisplay(compact ? 26 : 34)).foregroundStyle(Color.white)
                             .neon(.jagPink, radius: 16).lineLimit(2).minimumScaleFactor(0.6)
                         Text("Team hub for coaches and players.").font(.jagBody(15)).foregroundStyle(Color.jagMute)
-                        HStack(spacing: 16) {
+                        AdaptiveStack(spacing: compact ? 6 : 16, rowAlignment: .center) {
                             statusDot("Synced", hub.syncText.isEmpty)
                             statusDot("\(hub.players.filter { $0["active"].bool }.count) players active", true)
                             statusDot(inbox.totalUnread == 0 ? "Inbox clear" : "\(inbox.totalUnread) unread", inbox.totalUnread == 0)
@@ -36,14 +37,14 @@ struct HomeView: View {
                         .padding(.top, 4)
                     }
                 }
-                .padding(26)
+                .padding(compact ? 18 : 26)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(LinearGradient(colors: [Color.jagPink.opacity(0.15), Color.jagBlue.opacity(0.12), .clear], startPoint: .topLeading, endPoint: .bottomTrailing),
                             in: RoundedRectangle(cornerRadius: 26))
                 .background(Color(hex: 0x11131C), in: RoundedRectangle(cornerRadius: 26))
                 .overlay(RoundedRectangle(cornerRadius: 26).stroke(Color.white.opacity(0.12)))
                 AnnouncementsSection()
-                HStack(spacing: 12) {
+                TileRow(spacing: 12, compactColumns: 2) {
                     stat("Players", "\(hub.players.filter { $0["active"].bool }.count)", .roster, .jagPink)
                     stat("Games", "\(hub.list("games").count)", .games, .jagBlue)
                     stat("Unread", "\(inbox.totalUnread)", .inbox, .jagCyan)
@@ -53,7 +54,7 @@ struct HomeView: View {
                 HighlightsSection()
                 HomeStatsSection()
                 CollegeSection()
-                HStack(alignment: .top, spacing: 14) {
+                AdaptiveStack(spacing: 14) {
                     Card(title: "Coming up", icon: "calendar") {
                         if upcoming.isEmpty { Text("Nothing on the schedule.").foregroundStyle(Color.jagMute) }
                         ForEach(upcoming.prefix(6)) { EventRow(e: $0) }
@@ -97,7 +98,8 @@ struct HomeView: View {
                     Button("All news") { nav.section = .news }.buttonStyle(.jag(.jagCyan, prominent: false, compact: true))
                 }
             }
-            .padding(24)
+            .padding(compact ? 14 : 24)
+            .fitScreenWidth()
         }
         .jagPage("Home")
     }
@@ -283,6 +285,7 @@ struct RemindersView: View {
     @State private var adding = false
     @State private var deleting: Doc?
     static let cats = ["College applications", "Financial aid", "Testing (SAT/ACT)", "Jaguars", "Other"]
+    @Environment(\.isCompact) private var compact
 
     var body: some View {
         let items = hub.list("reminders").sorted { $0["date"].str < $1["date"].str }
@@ -293,14 +296,22 @@ struct RemindersView: View {
                     Image(systemName: r["date"].str < Dates.today ? "checkmark.circle" : "bell.badge")
                         .foregroundStyle(r["date"].str < Dates.today ? Color.jagMute : Color.jagPink)
                     VStack(alignment: .leading, spacing: 3) {
-                        HStack { Text(r["title"].str).font(.jagBody(14, weight: .semibold)); Tag(text: r["cat"].str) }
+                        if compact {
+                            Text(r["title"].str).font(.jagBody(15, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
+                            HStack(spacing: 8) {
+                                Tag(text: r["cat"].str)
+                                Text(Dates.pretty(r["date"].str)).font(.jagBody(12)).foregroundStyle(Color.jagMute)
+                            }
+                        } else {
+                            HStack { Text(r["title"].str).font(.jagBody(14, weight: .semibold)); Tag(text: r["cat"].str) }
+                        }
                         if !r["details"].str.isEmpty { Text(r["details"].str).foregroundStyle(Color.jagMute) }
                         if let u = URL(string: r["link"].str), !r["link"].str.isEmpty { Link(r["link"].str, destination: u).font(.jagBody(12)).lineLimit(1) }
                     }
-                    Spacer()
-                    Text(Dates.pretty(r["date"].str)).font(.jagBody(13)).foregroundStyle(Color.jagMute)
+                    Spacer(minLength: 0)
+                    if !compact { Text(Dates.pretty(r["date"].str)).font(.jagBody(13)).foregroundStyle(Color.jagMute) }
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, compact ? 6 : 4)
                 .contextMenu {
                     Button("Edit…") { editing = r }
                     Button("Delete", role: .destructive) { deleting = r }

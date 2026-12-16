@@ -37,7 +37,7 @@ struct InboxView: View {
                     .tag(t.id as String?)
                 }
             }
-            .frame(minWidth: 250, idealWidth: 290, maxWidth: 380)
+            .macFrame(minWidth: 250, idealWidth: 290, maxWidth: 380)
             Group {
                 if let id = inbox.openThread, let t = inbox.threads.first(where: { $0.id == id }) {
                     ThreadView(thread: t) { composing = .members }
@@ -45,7 +45,7 @@ struct InboxView: View {
                     EmptyState(icon: "bubble.left.and.bubble.right", title: "Team Inbox", message: "Pick a conversation, or start a new one.")
                 }
             }
-            .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
+            .macFrame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
         }
         .jagPage("Inbox")
         .toolbar {
@@ -97,7 +97,7 @@ struct ThreadView: View {
                     Menu {
                         if thread.kind == "group" { Button("Edit Members…", action: editMembers) }
                         Button("Delete Conversation", role: .destructive) { confirmDeleteThread = true }
-                    } label: { Image(systemName: "ellipsis.circle") }.menuStyle(.borderlessButton).fixedSize()
+                    } label: { Image(systemName: "ellipsis.circle") }.borderlessMenu().fixedSize()
                 }
             }
             .padding(.horizontal, 16).padding(.vertical, 10)
@@ -111,6 +111,7 @@ struct ThreadView: View {
                         }
                     }
                     .padding(16)
+                    .fitScreenWidth()
                 }
                 .onChange(of: inbox.messages.last?.id) { id in if let id { withAnimation { proxy.scrollTo(id, anchor: .bottom) } } }
                 .onAppear { if let id = inbox.messages.last?.id { proxy.scrollTo(id, anchor: .bottom) } }
@@ -120,7 +121,7 @@ struct ThreadView: View {
                 HStack(alignment: .bottom) {
                     TextField("Message", text: $text, axis: .vertical)
                         .lineLimit(1...6).textFieldStyle(.plain).padding(8)
-                        .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
+                        .background(Color.platformTextBackground, in: RoundedRectangle(cornerRadius: 10))
                         .onSubmit(send)
                     Button(action: send) { Image(systemName: "arrow.up.circle.fill").font(.title) }
                         .buttonStyle(.borderless).foregroundStyle(Color.jagPink)
@@ -149,12 +150,12 @@ struct ThreadView: View {
                 .italic(m.deleted)
                 .textSelection(.enabled)
                 .padding(.horizontal, 12).padding(.vertical, 8)
-                .background(mine ? Color.jagPink : Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 14))
+                .background(mine ? Color.jagPink : Color.platformControlBackground, in: RoundedRectangle(cornerRadius: 14))
                 .foregroundStyle(mine ? .white : .primary)
                 .opacity(m.deleted ? 0.5 : 1)
                 .contextMenu {
                     if !m.deleted {
-                        Button("Copy") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(m.body, forType: .string) }
+                        Button("Copy") { Platform.copy(m.body) }
                         if mine || inbox.isCoach { Button("Delete", role: .destructive) { Task { await inbox.deleteMessage(m.id) } } }
                         if !mine { Button("Report…") { reporting = m } }
                     }

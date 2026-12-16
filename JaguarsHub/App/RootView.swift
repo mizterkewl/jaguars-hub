@@ -52,8 +52,26 @@ struct MainView: View {
         return out
     }
 
+    #if os(iOS)
+    /// On iPhone the split view collapses to one column; picking a section shows it.
+    @State private var column: NavigationSplitViewColumn = .sidebar
+    #endif
+
     var body: some View {
-        NavigationSplitView {
+        #if os(iOS)
+        NavigationSplitView(preferredCompactColumn: $column) { sidebar } detail: { detailStack }
+        #else
+        NavigationSplitView { sidebar } detail: { detailStack }
+        #endif
+    }
+
+    var detailStack: some View {
+        NavigationStack {
+            detail(nav.section ?? Section.visible(for: hub.role).first ?? .playbook)
+        }
+    }
+
+    var sidebar: some View {
             VStack(spacing: 0) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 3) {
@@ -78,17 +96,21 @@ struct MainView: View {
             }
             .background(Theme.side.opacity(0.96))
             .navigationSplitViewColumnWidth(min: 210, ideal: 230)
-        } detail: {
-            NavigationStack {
-                detail(nav.section ?? Section.visible(for: hub.role).first ?? .playbook)
-            }
-        }
+            #if os(iOS)
+            .toolbar(.hidden, for: .navigationBar)
+            .onChange(of: nav.section) { _ in column = .detail }
+            #endif
     }
 
     func row(_ s: Section) -> some View {
         let on = (nav.section ?? .home) == s
         let unread = s == .inbox ? inbox.totalUnread : 0
-        return Button { nav.section = s } label: {
+        return Button {
+            nav.section = s
+            #if os(iOS)
+            column = .detail
+            #endif
+        } label: {
             HStack(spacing: 11) {
                 Image(systemName: s.icon).font(.system(size: 15, weight: .medium)).frame(width: 22)
                     .foregroundStyle(on ? Color.jagPink : Color.jagMute)
@@ -135,6 +157,8 @@ struct MainView: View {
 
 struct SidebarFooter: View {
     @EnvironmentObject var hub: HubStore
+    @EnvironmentObject var inbox: InboxStore
+    @State private var showSettings = false
     var online: Bool { hub.syncText.isEmpty || hub.syncText == "Syncing…" }
     var body: some View {
         HStack(spacing: 10) {
@@ -147,6 +171,21 @@ struct SidebarFooter: View {
             Spacer()
             Button { Task { await hub.sync() } } label: { Image(systemName: "arrow.clockwise") }
                 .buttonStyle(.plain).foregroundStyle(Color.jagMute).help("Sync now (⌘R)")
+            #if os(iOS)
+            Menu {
+                Button("Settings", systemImage: "gearshape") { showSettings = true }
+                Button("Sign Out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+                    Task { inbox.stop(); await hub.signOut() }
+                }
+            } label: { Image(systemName: "ellipsis.circle").font(.system(size: 18)) }
+                .foregroundStyle(Color.jagMute)
+                .sheet(isPresented: $showSettings) {
+                    NavigationStack {
+                        SettingsView().environmentObject(hub)
+                            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showSettings = false } } }
+                    }
+                }
+            #endif
         }
         .padding(12)
         .background(Color.white.opacity(0.03), in: RoundedRectangle(cornerRadius: 14))
@@ -161,11 +200,15 @@ struct SettingsView: View {
             LabeledContent("Signed in as", value: hub.email.isEmpty ? "Not signed in" : hub.email)
             LabeledContent("Role", value: hub.role.rawValue.capitalized)
             LabeledContent("Data folder") {
+                #if os(macOS)
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([AppPaths.dir]) }
+                #else
+                Text(AppPaths.dir.lastPathComponent).foregroundStyle(Color.jagMute)
+                #endif
             }
             LabeledContent("Notifications") {
                 Button("Open Settings") {
-                    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!)
+                    Platform.openNotificationSettings()
                 }
             }
         }

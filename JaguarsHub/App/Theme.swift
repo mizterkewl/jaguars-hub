@@ -85,11 +85,14 @@ extension View {
         self.navigationTitle(title)
             .scrollContentBackground(.hidden)
             .background(JagBackground())
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
             .toolbar {
-                ToolbarItem(placement: .navigation) {
+                ToolbarItem(placement: Platform.isMac ? .navigation : .principal) {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Text(title.uppercased()).font(.jagDisplay(16)).foregroundStyle(Color.jagInk).neon(.jagPink, radius: 8)
-                        if !subtitle.isEmpty { Text(subtitle).font(.jagBody(12)).foregroundStyle(Color.jagMute) }
+                        if !subtitle.isEmpty && Platform.isMac { Text(subtitle).font(.jagBody(12)).foregroundStyle(Color.jagMute) }
                     }
                     .fixedSize()
                 }

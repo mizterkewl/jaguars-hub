@@ -1,5 +1,4 @@
 import Foundation
-import AppKit
 import UserNotifications
 
 /// Team chat: group threads and direct messages, stored in the hub_* message tables.
@@ -46,7 +45,7 @@ final class InboxStore: ObservableObject {
         timer?.invalidate(); timer = nil
         people = [:]; threads = []; members = []; latest = [:]; unread = [:]; messages = []; openThread = nil
         seenIDs = []; primed = false; loaded = false
-        NSApp.dockTile.badgeLabel = nil
+        Platform.setBadge(0)
     }
 
     func name(_ id: String) -> String { id == me ? "You" : (people[id]?.name ?? "Former member") }
@@ -96,14 +95,14 @@ final class InboxStore: ObservableObject {
             var lat: [String: Message] = [:], un: [String: Int] = [:]
             for x in recent where lat[x.threadID] == nil { lat[x.threadID] = x }
             for x in recent where x.sender != me && !x.deleted {
-                if let mine = myMembership(x.threadID), !mine.muted, x.created > mine.lastRead, x.threadID != openThread || !NSApp.isActive {
+                if let mine = myMembership(x.threadID), !mine.muted, x.created > mine.lastRead, x.threadID != openThread || !Platform.isActive {
                     un[x.threadID, default: 0] += 1
                 }
             }
             latest = lat; unread = un
             notifyNew(recent)
-            NSApp.dockTile.badgeLabel = totalUnread > 0 ? String(totalUnread) : nil
-            if let o = openThread { await loadOpen(markRead: NSApp.isActive, thread: o) }
+            Platform.setBadge(totalUnread)
+            if let o = openThread { await loadOpen(markRead: Platform.isActive, thread: o) }
             loaded = true
         } catch {
             if !quiet { errorText = error.localizedDescription }
@@ -115,7 +114,7 @@ final class InboxStore: ObservableObject {
         guard primed else { return }
         for x in recent.reversed() where !seenIDs.contains(x.id) && x.sender != me && !x.deleted {
             guard myMembership(x.threadID)?.muted != true else { continue }
-            if NSApp.isActive && x.threadID == openThread { continue }
+            if Platform.isActive && x.threadID == openThread { continue }
             let c = UNMutableNotificationContent()
             let t = threads.first { $0.id == x.threadID }
             c.title = t.map { $0.kind == "group" ? "\(name(x.sender)) in \(title($0))" : name(x.sender) } ?? name(x.sender)
@@ -138,7 +137,7 @@ final class InboxStore: ObservableObject {
             if markRead, unread[id] != nil || myMembership(id) != nil {
                 _ = try? await Supabase.shared.rpc("hub_mark_read", ["p_thread": .string(id)])
                 unread[id] = nil
-                NSApp.dockTile.badgeLabel = totalUnread > 0 ? String(totalUnread) : nil
+                Platform.setBadge(totalUnread)
             }
         } catch { errorText = error.localizedDescription }
     }

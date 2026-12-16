@@ -18,10 +18,11 @@ struct SignInView: View {
                 if hub.role == .pending { waiting } else { form }
             }
             .padding(30)
-            .frame(width: 410)
+            .frame(maxWidth: 410)
             .background(Color(hex: 0x0F111A), in: RoundedRectangle(cornerRadius: 22))
             .overlay(RoundedRectangle(cornerRadius: 22).stroke(Color.jagPink, lineWidth: 1))
             .shadow(color: .jagPink.opacity(0.35), radius: 40)
+            .padding(.horizontal, 18)
         }
     }
 
@@ -95,8 +96,8 @@ struct SignInView: View {
 
 struct Logo: View {
     var body: some View {
-        if let img = NSImage(named: "jae-logo") {
-            Image(nsImage: img).resizable().scaledToFit().clipShape(Circle())
+        if let img = Platform.image(named: "jae-logo") {
+            Image(platformImage: img).resizable().scaledToFit().clipShape(Circle())
                 .overlay(Circle().stroke(Color.jagPink.opacity(0.7), lineWidth: 1.5))
         } else {
             Image(systemName: "pawprint.circle.fill").resizable().scaledToFit().foregroundStyle(Color.jagPink)

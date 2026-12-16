@@ -22,18 +22,20 @@ struct HighSchoolStatsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                if let log, !log["summary"].str.isEmpty { checkCard(log) }
+                // iPhone: the detailed sync log is left out to keep the page easy to read
+                if !Platform.isPhone, let log, !log["summary"].str.isEmpty { checkCard(log) }
                 leaders
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 420), spacing: 14)], spacing: 14) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: Platform.gridMin(420, phone: 300)), spacing: 14)], spacing: 14) {
                     ForEach(players) { playerCard($0) }
                 }
             }
-            .padding(24)
+            .pagePadding()
+            .fitScreenWidth()
         }
         .jagPage("High School Stats", currentSeason)
         .toolbar {
             ToolbarItem {
-                Toggle("Show inactive", isOn: $showInactive).toggleStyle(.checkbox).font(.jagBody(12))
+                Toggle("Show inactive", isOn: $showInactive).checkboxToggle().font(.jagBody(12))
             }
         }
         .sheet(item: $editing) { e in SeasonEditor(edit: e) { save($0) } }
@@ -107,7 +109,7 @@ struct HighSchoolStatsView: View {
             }
             .jagCard(padding: 16, radius: 20, accent: c)
         }
-        return HStack(spacing: 12) {
+        return TileRow(spacing: 12) {
             best("Points per game", { ppg($0) }, { String(format: "%.1f", $0) }, .jagPink)
             best("Total points", { $0["pts"]?.double ?? 0 }, { String(Int($0)) }, .jagBlue)
             best("Rebounds", { $0["reb"]?.double ?? 0 }, { String(Int($0)) }, .jagCyan)
