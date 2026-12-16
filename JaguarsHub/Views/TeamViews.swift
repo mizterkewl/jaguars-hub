@@ -11,37 +11,72 @@ struct RosterView: View {
     @State private var editing: Doc?
     @State private var adding = false
     @State private var deleting: Doc?
+    @State private var team = "All"
+    @State private var group = "All"
+    @State private var sort = "Name"
+
+    static let groups: [(String, String, Color)] = [("All", "person.3.fill", .jagInk), ("Guards", "figure.basketball", .jagPink),
+                                                   ("Forwards", "figure.run", .jagCyan), ("Centers", "figure.stand", .jagGold)]
+    static let sorts = ["Name", "Number", "Class", "HS points", "Height"]
+
+    var teams: [String] { ["All"] + Set(hub.players.filter { showInactive || $0["active"].bool }.map { $0["team"].str }.filter { !$0.isEmpty }).sorted() }
+
+    func inGroup(_ p: Doc) -> Bool {
+        let pos = p["pos"].str.uppercased()
+        switch group {
+        case "Guards": return pos.contains("G") || pos == "WING"
+        case "Forwards": return pos.contains("F") || pos == "WING"
+        case "Centers": return pos.contains("C")
+        default: return true
+        }
+    }
 
     var players: [Doc] {
-        hub.players.filter { showInactive || $0["active"].bool }
+        let list = hub.players.filter { showInactive || $0["active"].bool }
+            .filter { team == "All" || $0["team"].str == team }
+            .filter(inGroup)
             .filter { search.isEmpty || $0["name"].str.localizedCaseInsensitiveContains(search) || $0["school"].str.localizedCaseInsensitiveContains(search) }
+        switch sort {
+        case "Number": return list.sorted { (Int($0["num"].str) ?? 999) < (Int($1["num"].str) ?? 999) }
+        case "Class": return list.sorted { ($0["grad"].str.isEmpty ? "9999" : $0["grad"].str) < ($1["grad"].str.isEmpty ? "9999" : $1["grad"].str) }
+        case "HS points": return list.sorted { (RosterStats.hs(hub, $0.key)?.ppg ?? -1) > (RosterStats.hs(hub, $1.key)?.ppg ?? -1) }
+        case "Height": return list.sorted { RosterStats.inches($0["ht"].str) > RosterStats.inches($1["ht"].str) }
+        default: return list
+        }
     }
 
     var body: some View {
+        let shown = players
         ScrollView {
-            if players.isEmpty {
-                EmptyState(icon: "person.3", title: "No players", message: "Add players with the + button.").frame(height: 400)
-            }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: (compact ? 160 : 220)), spacing: 14)], spacing: 14) {
-                ForEach(players) { p in
-                    NavigationLink(value: PlayerRef(id: p.key)) {
-                        PlayerCard(p: p).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                        .opacity(p["active"].bool ? 1 : 0.5)
-                        .help("Open \(p["name"].str)'s page")
-                        .contextMenu {
-                            Button("Edit…") { editing = p }
-                            Button(p["active"].bool ? "Mark Inactive" : "Mark Active") { hub.update(p.path) { $0["active"] = .bool(!p["active"].bool) } }
-                            Divider()
-                            Button("Delete", role: .destructive) { deleting = p }
+            VStack(alignment: .leading, spacing: compact ? 16 : 20) {
+                summary
+                filters(count: shown.count)
+                if shown.isEmpty {
+                    EmptyState(icon: "person.3", title: hub.players.isEmpty ? "No players" : "No matches",
+                               message: hub.players.isEmpty ? "Add players with the + button." : "Try another team, position or search.")
+                        .frame(height: 320)
+                } else {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: compact ? 158 : 230), spacing: compact ? 12 : 18)], spacing: compact ? 12 : 18) {
+                        ForEach(shown) { p in
+                            NavigationLink(value: PlayerRef(id: p.key)) { RosterCard(p: p) }
+                                .buttonStyle(RosterCardPress())
+                                .help("Open \(p["name"].str)'s page")
+                                .contextMenu {
+                                    Button("Edit…") { editing = p }
+                                    Button(p["active"].bool ? "Mark Inactive" : "Mark Active") { hub.update(p.path) { $0["active"] = .bool(!p["active"].bool) } }
+                                    Divider()
+                                    Button("Delete", role: .destructive) { deleting = p }
+                                }
                         }
+                    }
                 }
             }
-            .padding(20)
+            .pagePadding()
+            .fitScreenWidth()
+            .animation(.spring(response: 0.35, dampingFraction: 0.85), value: shown.map(\.key))
         }
         .navigationDestination(for: PlayerRef.self) { PlayerProfileView(pid: $0.id).compactWhenNarrow() }
-        .searchable(text: $search, prompt: "Search players")
+        .searchable(text: $search, prompt: "Search players or schools")
         .jagPage("Roster", "\(hub.players.filter { $0["active"].bool }.count) active")
         .toolbar {
             Toggle("Show inactive", isOn: $showInactive).checkboxToggle()
@@ -53,30 +88,207 @@ struct RosterView: View {
             if let d = deleting { hub.delete(d.path) }
         }
     }
-}
 
-struct PlayerCard: View {
-    let p: Doc
-    var body: some View {
-        VStack(spacing: 8) {
-            ZStack(alignment: .topTrailing) {
-                Avatar(name: p["name"].str, photo: p["photo"].str, size: 96)
-                if !p["num"].str.isEmpty {
-                    Text("#\(p["num"].str)").font(.jagBody(11.5, weight: .bold)).padding(5)
-                        .background(Color.jagPink, in: Capsule()).foregroundStyle(.white)
+    // MARK: Summary
+
+    var summary: some View {
+        let active = hub.players.filter { $0["active"].bool }
+        let leader = active.compactMap { p in RosterStats.hs(hub, p.key).map { (p, $0) } }.max { $0.1.ppg < $1.1.ppg }
+        let tallest = active.max { RosterStats.inches($0["ht"].str) < RosterStats.inches($1["ht"].str) }
+        return TileRow(spacing: 12, compactColumns: 2) {
+            summaryTile("Active players", "\(active.count)", "person.3.fill", .jagPink, nil)
+            summaryTile("Teams", "\(Set(active.map { $0["team"].str }.filter { !$0.isEmpty }).count)", "flag.fill", .jagCyan, nil)
+            summaryTile(compact ? "HS scorer" : "Top HS scorer", leader.map { "\(firstName($0.0)) · \(String(format: "%.1f", $0.1.ppg))" } ?? "—",
+                        "flame.fill", .jagGold, leader?.0)
+            summaryTile("Tallest", tallest.map { "\(firstName($0)) · \($0["ht"].str)" } ?? "—", "ruler.fill", .jagGreen, tallest)
+        }
+    }
+
+    func firstName(_ p: Doc) -> String { String(p["name"].str.split(separator: " ").first ?? "") }
+
+    @ViewBuilder func summaryTile(_ label: String, _ value: String, _ icon: String, _ c: Color, _ player: Doc?) -> some View {
+        let tile = HStack(spacing: 12) {
+            Image(systemName: icon).font(.system(size: compact ? 15 : 18, weight: .bold)).foregroundStyle(c)
+                .frame(width: compact ? 34 : 42, height: compact ? 34 : 42)
+                .background(c.opacity(0.15), in: RoundedRectangle(cornerRadius: 12)).neon(c, radius: 6)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(value).font(.jagNumber(compact ? 18 : 22)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.6)
+                Text(label.uppercased()).font(.jagKicker(compact ? 8 : 9)).tracking(1).foregroundStyle(Color.jagMute).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            if player != nil { Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(c.opacity(0.8)) }
+        }
+        .padding(compact ? 10 : 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(LinearGradient(colors: [c.opacity(0.14), c.opacity(0.03)], startPoint: .topLeading, endPoint: .bottomTrailing),
+                    in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(c.opacity(0.35)))
+        if let player {
+            NavigationLink(value: PlayerRef(id: player.key)) { tile }.buttonStyle(RosterCardPress())
+        } else { tile }
+    }
+
+    // MARK: Filters
+
+    func filters(count: Int) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center) {
+                FlowRow(spacing: 8) {
+                    ForEach(Self.groups, id: \.0) { name, icon, c in chip(name, icon, c, on: group == name) { group = name } }
+                }
+                Spacer(minLength: 8)
+                Menu {
+                    Picker("Sort by", selection: $sort) { ForEach(Self.sorts, id: \.self) { Text($0).tag($0) } }
+                } label: {
+                    Label(compact ? sort : "Sort: \(sort)", systemImage: "arrow.up.arrow.down")
+                        .font(.jagBody(12.5, weight: .semibold))
+                        .padding(.horizontal, 12).padding(.vertical, 7)
+                        .background(Color.white.opacity(0.06), in: Capsule())
+                        .overlay(Capsule().stroke(Theme.line))
+                }
+                .menuStyle(.button).buttonStyle(.plain).fixedSize()
+            }
+            if teams.count > 2 {
+                FlowRow(spacing: 8) {
+                    ForEach(teams, id: \.self) { t in chip(t == "All" ? "All teams" : t, "flag.fill", .jagBlue, on: team == t) { team = t } }
                 }
             }
-            Text(p["name"].str).font(.jagBody(15, weight: .semibold)).lineLimit(1)
-            Text([p["pos"].str, p["ht"].str, p["wt"].str.isEmpty ? "" : p["wt"].str + " lb"].filter { !$0.isEmpty }.joined(separator: " · "))
+            Text("\(count) player\(count == 1 ? "" : "s") · tap a card to open their page")
                 .font(.jagBody(12)).foregroundStyle(Color.jagMute)
-            HStack(spacing: 6) {
-                if !p["team"].str.isEmpty { Tag(text: p["team"].str) }
-                if !p["grad"].str.isEmpty { Tag(text: "Class of \(p["grad"].str)", color: .jagGold) }
-            }
-            if !p["school"].str.isEmpty { Text(p["school"].str).font(.jagBody(10.5)).foregroundStyle(Color.jagMute).lineLimit(1) }
         }
-        .padding(16).frame(maxWidth: .infinity)
-        .jagCard(padding: 0)
+    }
+
+    func chip(_ title: String, _ icon: String, _ c: Color, on: Bool, action: @escaping () -> Void) -> some View {
+        Button { withAnimation(.snappy) { action() } } label: {
+            Label(title, systemImage: icon)
+                .font(.jagBody(12.5, weight: .semibold))
+                .padding(.horizontal, 12).padding(.vertical, 7)
+                .foregroundStyle(on ? Color.white : c == .jagInk ? Color.jagInk : c)
+                .background(on ? (c == .jagInk ? Color.jagPink : c).opacity(0.85) : c.opacity(0.08), in: Capsule())
+                .overlay(Capsule().stroke(on ? Color.clear : c.opacity(0.4)))
+                .shadow(color: on ? (c == .jagInk ? Color.jagPink : c).opacity(0.6) : .clear, radius: 8)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Stat previews shown on roster cards.
+@MainActor enum RosterStats {
+    struct HS { let season: String; let gp: Int; let ppg: Double }
+    static func hs(_ hub: HubStore, _ pid: String) -> HS? {
+        guard let (season, l) = (hub.doc("hsstats/" + pid)?["seasons"].object ?? [:]).max(by: { $0.key < $1.key }) else { return nil }
+        let gp = l["gp"]?.int ?? 0
+        return HS(season: season, gp: gp, ppg: gp > 0 ? Double(l["pts"]?.int ?? 0) / Double(gp) : 0)
+    }
+    static func jaguars(_ hub: HubStore, _ pid: String) -> (gp: Int, ppg: Double) {
+        let lines = hub.list("games").filter { !$0["live"].bool && $0["ctx"].str != "High school" && Games.kind($0.data) == "Tournament" }
+            .compactMap { $0["box"].object[pid] }
+        let pts = lines.reduce(0) { $0 + Box.pts($1) }
+        return (lines.count, lines.isEmpty ? 0 : Double(pts) / Double(lines.count))
+    }
+    /// "6'2", "5-10" or "74" → inches, for sorting.
+    nonisolated static func inches(_ s: String) -> Int {
+        let n = s.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
+        if n.count >= 2 { return n[0] * 12 + n[1] }
+        if let f = n.first { return f < 9 ? f * 12 : f }
+        return 0
+    }
+}
+
+/// Cards sink a little when pressed.
+struct RosterCardPress: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 0.7), value: configuration.isPressed)
+    }
+}
+
+struct RosterCard: View {
+    @EnvironmentObject var hub: HubStore
+    @Environment(\.isCompact) private var compact
+    let p: Doc
+    @State private var hover = false
+
+    var accent: Color {
+        let t = p["team"].str.uppercased()
+        if t.contains("17") { return .jagCyan }
+        if t.contains("15") { return .jagGold }
+        if t.contains("14") || t.contains("13") { return .jagGreen }
+        return .jagPink
+    }
+
+    var body: some View {
+        let hs = RosterStats.hs(hub, p.key)
+        let jag = RosterStats.jaguars(hub, p.key)
+        let active = p["active"].bool
+        VStack(spacing: 0) {
+            ZStack(alignment: .topTrailing) {
+                LinearGradient(colors: [accent.opacity(hover ? 0.55 : 0.35), accent.opacity(0)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: compact ? 64 : 78)
+                if !p["num"].str.isEmpty {
+                    Text(p["num"].str).font(.jagDisplay(compact ? 40 : 52)).foregroundStyle(.white.opacity(hover ? 0.28 : 0.14))
+                        .padding(.trailing, 12).padding(.top, 2)
+                }
+                if !active {
+                    Text("INACTIVE").font(.jagKicker(8.5)).tracking(1).foregroundStyle(Color.jagMute)
+                        .padding(.horizontal, 7).padding(.vertical, 3).background(.black.opacity(0.5), in: Capsule())
+                        .padding(8).frame(maxWidth: .infinity, alignment: .topLeading)
+                }
+            }
+            Avatar(name: p["name"].str, photo: p["photo"].str, size: compact ? 86 : 108)
+                .scaleEffect(hover ? 1.06 : 1)
+                .padding(.top, compact ? -46 : -58)
+            VStack(spacing: 6) {
+                Text(p["name"].str).font(.jagBody(compact ? 14.5 : 16.5, weight: .bold)).lineLimit(1).minimumScaleFactor(0.75)
+                    .foregroundStyle(.white)
+                Text([p["pos"].str, p["ht"].str, p["wt"].str.isEmpty ? "" : p["wt"].str + " lb"].filter { !$0.isEmpty }.joined(separator: " · "))
+                    .font(.jagBody(compact ? 11.5 : 12.5)).foregroundStyle(Color.jagMute).lineLimit(1)
+                HStack(spacing: 6) {
+                    if !p["team"].str.isEmpty { Tag(text: p["team"].str, color: accent) }
+                    if !p["grad"].str.isEmpty { Tag(text: compact ? "'" + p["grad"].str.suffix(2) : "Class of \(p["grad"].str)", color: .jagGold) }
+                }
+                if !p["school"].str.isEmpty && !compact {
+                    Label(p["school"].str, systemImage: "building.columns").font(.jagBody(11)).foregroundStyle(Color.jagMute).lineLimit(1)
+                }
+            }
+            .padding(.horizontal, 10).padding(.top, 8)
+            HStack(spacing: 0) {
+                mini(hs.map { String(format: "%.1f", $0.ppg) } ?? "—", "HS PPG", .jagGold)
+                Rectangle().fill(Theme.line).frame(width: 1, height: 26)
+                mini(jag.gp > 0 ? String(format: "%.1f", jag.ppg) : "—", "JAG PPG", .jagPink)
+                Rectangle().fill(Theme.line).frame(width: 1, height: 26)
+                mini("\((hs?.gp ?? 0) + jag.gp)", "GAMES", .jagCyan)
+            }
+            .padding(.vertical, 8)
+            .background(Color.white.opacity(0.035), in: RoundedRectangle(cornerRadius: 12))
+            .padding(.horizontal, 10).padding(.top, 10)
+            HStack(spacing: 6) {
+                Text("View profile").font(.jagBody(12, weight: .semibold))
+                Image(systemName: "arrow.right").font(.caption.bold()).offset(x: hover ? 4 : 0)
+            }
+            .foregroundStyle(hover ? Color.white : accent)
+            .frame(maxWidth: .infinity).padding(.vertical, 9)
+            .background(hover ? accent.opacity(0.75) : accent.opacity(0.1))
+            .padding(.top, 10)
+        }
+        .frame(maxWidth: .infinity)
+        .background(Theme.card)
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(hover ? accent : Theme.line, lineWidth: hover ? 1.5 : 1))
+        .shadow(color: hover ? accent.opacity(0.45) : .black.opacity(0.25), radius: hover ? 18 : 6, y: hover ? 8 : 3)
+        .offset(y: hover ? -4 : 0)
+        .opacity(active ? 1 : 0.55)
+        .contentShape(RoundedRectangle(cornerRadius: 22))
+        .onHover { h in withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) { hover = h } }
+    }
+
+    func mini(_ value: String, _ label: String, _ c: Color) -> some View {
+        VStack(spacing: 1) {
+            Text(value).font(.jagNumber(compact ? 15 : 17)).foregroundStyle(value == "—" ? Color.jagMute : c)
+            Text(label).font(.jagKicker(compact ? 7 : 7.5)).tracking(0.8).foregroundStyle(Color.jagMute).lineLimit(1)
+        }
+        .frame(maxWidth: .infinity)
     }
 }
 
