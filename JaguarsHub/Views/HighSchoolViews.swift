@@ -207,6 +207,8 @@ struct HSSeasonRow: View {
             HStack(spacing: 0) {
                 stat("GP", "\(gp)")
                 stat("PPG", gp > 0 ? String(format: "%.1f", ppg(l)) : "—", .jagPink)
+                stat("RPG", perGame(l, "reb"), .jagCyan)
+                stat("APG", perGame(l, "ast"), .jagGold)
                 stat("PTS", val(l, "pts"))
                 stat("REB", val(l, "reb"))
                 stat("AST", val(l, "ast"))
@@ -239,6 +241,13 @@ struct HSSeasonRow: View {
     func ppg(_ l: JSON) -> Double {
         let gp = l["gp"]?.double ?? 0
         return gp > 0 ? (l["pts"]?.double ?? 0) / gp : 0
+    }
+
+    /// A per-game average, or a dash when there are no games or that stat was never recorded.
+    func perGame(_ l: JSON, _ key: String) -> String {
+        let gp = l["gp"]?.double ?? 0
+        guard gp > 0, let total = l[key]?.double else { return "—" }
+        return String(format: "%.1f", total / gp)
     }
 
     /// A total, or a dash when that stat was never recorded.
