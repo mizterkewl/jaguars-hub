@@ -3,7 +3,10 @@
 Native app (SwiftUI) for Mac, iPhone and iPad, for Jaguars Academy Elite Inc. One app for the coach and the players.
 
 - **Coach:** Home, Schedule, Reminders, Roster, Games & Box Scores, Season Stats, High School Stats, Gallery, News, Store & Orders, Registrations, Playbook, Inbox, Player Accounts.
-- **Players:** Playbook and Inbox, after the coach approves their account.
+- **Players:** the visitor pages plus Playbook and Inbox, after the coach approves their account.
+- **Visitors:** Home, Schedule, Reminders, Roster, Games & Box Scores, Season Stats, High School Stats, Gallery and News, without signing in.
+
+Orders, registrations and birth dates are for the coach only. `supabase/public-read.sql` is what enforces that; hiding a page in the app isn't enough. A new kind of record stays private until its name is added to the list in that file.
 
 Data lives in the team's Supabase project (`hub_docs`, `hub_playbook`, and the `hub_*` inbox tables), with a copy cached on each Mac in `~/Library/Application Support/Jaguars Hub` so the app works offline.
 
