@@ -263,6 +263,8 @@ struct HSSeasonRow: View {
             Text(value).font(.jagNumber(20)).foregroundStyle(c)
             Text(label).font(.jagKicker(8.5)).tracking(1).foregroundStyle(Color.jagMute)
         }
+        .lineLimit(1).minimumScaleFactor(0.6)   // up to 12 columns share an iPhone's width
+        .padding(.horizontal, 1)
         .frame(maxWidth: .infinity)
     }
 }

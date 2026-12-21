@@ -83,7 +83,8 @@ extension HubStore {
         guard let kwasi = players.first(where: { $0["name"].str.localizedCaseInsensitiveContains("Kwasi") }) else { return }
         let path = "hsstats/" + kwasi.key
         guard let rec = docs[path] else { defaults.set(true, forKey: marker); return }
-        if rec["msg"].str.contains("CSSA") {
+        let msg = rec["msg"]?.str ?? ""
+        if msg.contains("CSSA"), !msg.contains("CPSAL") {   // the corrected note names both leagues
             update(path) { d in
                 d["msg"] = .string("No stats found. Vertex plays in the CPSAL, not the CSSA or PSAL. School phone 718-831-7877.")
             }
