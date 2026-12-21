@@ -262,3 +262,15 @@ struct StatsLeaders: View {
         .jagCard(padding: 14, radius: 18, accent: b.color)
     }
 }
+
+/// Shows its content only to the coach. Visitors and players can browse the public sections but not change them.
+struct CoachOnly: ViewModifier {
+    @EnvironmentObject var hub: HubStore
+    @ViewBuilder func body(content: Content) -> some View {
+        if hub.role.isCoach { content }
+    }
+}
+
+extension View {
+    func coachOnly() -> some View { modifier(CoachOnly()) }
+}

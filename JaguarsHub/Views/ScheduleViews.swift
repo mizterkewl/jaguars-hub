@@ -182,14 +182,16 @@ struct ScheduleView: View {
                         EventRow(e: e)
                             .padding(.vertical, 4)
                             .contextMenu {
+                                if hub.role.isCoach {
                                 Button("Edit…") { editing = e }
                                 if ["Game", "Tournament", "Scrimmage"].contains(e["type"].str) {
                                     Button("Start Box Score") { startBox(e) }
                                 }
                                 Divider()
                                 Button("Delete", role: .destructive) { deleting = e }
+                                }
                             }
-                            .onTapGesture(count: 2) { editing = e }
+                            .onTapGesture(count: 2) { if hub.role.isCoach { editing = e } }
                     }
                 }
             }
@@ -205,7 +207,7 @@ struct ScheduleView: View {
                     Text("Upcoming").tag(false); Text("Past").tag(true)
                 }.pickerStyle(.segmented)
                 Button { adding = true } label: { Label("Add Event", systemImage: "plus") }
-                    .keyboardShortcut("n")
+                    .keyboardShortcut("n").coachOnly()
             }
         }
         .sheet(isPresented: $adding) { EventEditor(doc: nil) }
@@ -343,7 +345,7 @@ struct RemindersView: View {
             .fitScreenWidth()
         }
         .jagPage("Reminders", "\(all.filter { $0["date"].str >= Dates.today }.count) coming up")
-        .toolbar { Button { adding = true } label: { Label("Add Reminder", systemImage: "plus") }.keyboardShortcut("n") }
+        .toolbar { Button { adding = true } label: { Label("Add Reminder", systemImage: "plus") }.keyboardShortcut("n").coachOnly() }
         .sheet(isPresented: $adding) { SimplePostEditor(collection: "reminders", doc: nil, cats: Self.cats, bodyKey: "details") }
         .sheet(item: $editing) { SimplePostEditor(collection: "reminders", doc: $0, cats: Self.cats, bodyKey: "details") }
         .confirmDelete("this reminder", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
@@ -457,6 +459,7 @@ struct RemindersView: View {
             } label: { Image(systemName: "ellipsis.circle").font(.system(size: 17)).foregroundStyle(Color.jagMute) }
             .borderlessMenu()
             .fixedSize()
+            .coachOnly()
         }
         .padding(compact ? 12 : 14)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -467,8 +470,8 @@ struct RemindersView: View {
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.line))
         .opacity(past ? 0.7 : 1)
         .contextMenu {
-            Button("Edit…") { editing = r }
-            Button("Delete", role: .destructive) { deleting = r }
+            Button("Edit…") { editing = r }.coachOnly()
+            Button("Delete", role: .destructive) { deleting = r }.coachOnly()
         }
     }
 }

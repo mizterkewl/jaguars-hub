@@ -17,9 +17,8 @@ struct RootView: View {
                         ProgressView().controlSize(.small)
                     }
                 }
-            case .signedOut, .pending:
-                SignInView()
-            case .coach, .player:
+            case .signedOut, .pending, .coach, .player:
+                // Everyone can browse the public sections; signing in adds Playbook and Inbox.
                 MainView()
             }
         }
@@ -28,10 +27,8 @@ struct RootView: View {
         .preferredColorScheme(.dark)
         .task { await hub.start() }
         .onChange(of: hub.role) { r in
-            if r.isMember {
-                inbox.start(me: hub.userID, coach: r.isCoach)
-                if !Section.visible(for: r).contains(nav.section ?? .home) { nav.section = Section.visible(for: r).first }
-            } else { inbox.stop() }
+            if r.isMember { inbox.start(me: hub.userID, coach: r.isCoach) } else { inbox.stop() }
+            if !Section.visible(for: r).contains(nav.section ?? .home) { nav.section = Section.visible(for: r).first }
         }
         .alert("Something went wrong", isPresented: Binding(get: { hub.errorText != nil }, set: { if !$0 { hub.errorText = nil } })) {
             Button("OK") { hub.errorText = nil }
@@ -69,7 +66,7 @@ struct MainView: View {
 
     var detailStack: some View {
         NavigationStack {
-            detail(nav.section ?? Section.visible(for: hub.role).first ?? .playbook)
+            detail(nav.section ?? Section.visible(for: hub.role).first ?? .home)
         }
         .compactWhenNarrow()
     }
@@ -174,24 +171,40 @@ struct SidebarFooter: View {
     @EnvironmentObject var hub: HubStore
     @EnvironmentObject var inbox: InboxStore
     @State private var showSettings = false
+    @State private var showSignIn = false
     var online: Bool { hub.syncText.isEmpty || hub.syncText == "Syncing…" }
     var body: some View {
         HStack(spacing: 10) {
             Circle().fill(online ? Color.jagGreen : Color.jagGold).frame(width: 8, height: 8).neon(online ? .jagGreen : .jagGold, radius: 6)
             VStack(alignment: .leading, spacing: 2) {
-                Text(hub.role.isCoach ? "Coach" : "Player").font(.jagBody(13, weight: .semibold))
+                Text(hub.role.isCoach ? "Coach" : hub.role == .player ? "Player" : hub.role == .pending ? "Awaiting approval" : "Visitor")
+                    .font(.jagBody(13, weight: .semibold))
                 Text(hub.syncText.isEmpty ? (hub.lastSync.map { "Synced \($0.formatted(date: .omitted, time: .shortened))" } ?? "Not synced yet") : hub.syncText)
                     .font(.jagBody(11)).foregroundStyle(Color.jagMute).lineLimit(2)
             }
             Spacer()
             Button { Task { await hub.sync() } } label: { Image(systemName: "arrow.clockwise") }
                 .buttonStyle(.plain).foregroundStyle(Color.jagMute).help("Sync now (⌘R)")
+            if !hub.role.isMember {
+                Button { showSignIn = true } label: { Text(hub.role == .pending ? "Status" : "Sign In") }
+                    .buttonStyle(.jag(.jagPink, compact: true))
+                    .help("Players and coaches sign in for the Playbook and Inbox")
+                    .sheet(isPresented: $showSignIn) {
+                        SignInView().environmentObject(hub)
+                            .overlay(alignment: .topTrailing) {
+                                Button { showSignIn = false } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 22)) }
+                                    .buttonStyle(.plain).foregroundStyle(Color.jagMute).padding(14)
+                            }
+                            .macFrame(minWidth: 480, minHeight: 560)
+                    }
+                    .onChange(of: hub.role) { r in if r.isMember { showSignIn = false } }
+            }
             #if os(iOS)
             Menu {
                 Button("Settings", systemImage: "gearshape") { showSettings = true }
-                Button("Sign Out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+                if hub.role != .signedOut { Button("Sign Out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
                     Task { inbox.stop(); await hub.signOut() }
-                }
+                } }
             } label: { Image(systemName: "ellipsis.circle").font(.system(size: 18)) }
                 .foregroundStyle(Color.jagMute)
                 .sheet(isPresented: $showSettings) {

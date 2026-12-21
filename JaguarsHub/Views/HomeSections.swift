@@ -141,7 +141,7 @@ struct HighlightsSection: View {
         HomeSection(title: "Video Highlights", icon: "play.rectangle.fill", color: .jagPink) {
             Text("\(videos.count) videos").font(.jagBody(12)).foregroundStyle(Color.jagMute)
             Button("Gallery") { nav.section = .gallery }.buttonStyle(.jag(.jagPink, prominent: false, compact: true))
-            Button { adding = true } label: { Label("Add Highlight", systemImage: "plus") }.buttonStyle(.jag(.jagPink, compact: true))
+            Button { adding = true } label: { Label("Add Highlight", systemImage: "plus") }.buttonStyle(.jag(.jagPink, compact: true)).coachOnly()
         } content: {
             if videos.isEmpty {
                 Text("No videos yet. Add a highlight or upload videos to the Gallery.").font(.jagBody(13.5)).foregroundStyle(Color.jagMute)
@@ -313,9 +313,9 @@ struct CollegeSection: View {
     var body: some View {
         HomeSection(title: "College", icon: "graduationcap.fill", color: .jagCyan) {
             Button { addingCommit = true } label: { Label("Add Commitment", systemImage: "plus") }
-                .buttonStyle(.jag(.jagCyan, prominent: false, compact: true))
+                .buttonStyle(.jag(.jagCyan, prominent: false, compact: true)).coachOnly()
             Button { addingDeadline = true } label: { Label("Add Deadline", systemImage: "plus") }
-                .buttonStyle(.jag(.jagCyan, compact: true))
+                .buttonStyle(.jag(.jagCyan, compact: true)).coachOnly()
         } content: {
             AdaptiveStack(spacing: 12) {
                 column("Commitments", .jagGold) {

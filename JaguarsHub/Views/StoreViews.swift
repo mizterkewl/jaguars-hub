@@ -69,8 +69,13 @@ struct OrdersView: View {
     @Environment(\.isCompact) private var compact
     @EnvironmentObject var hub: HubStore
     @State private var filter = "Open"
-    @State private var newRequest = false
+    @State private var newRequest: RequestDraft?
     @State private var deleting: Row?
+
+    private struct RequestDraft: Identifiable {
+        let id = UUID()
+        let product: Store.Product?
+    }
 
     struct Row: Identifiable { let uid: String; let o: JSON; var id: String { uid + "/" + (o["id"]?.str ?? "") } }
 
@@ -97,9 +102,9 @@ struct OrdersView: View {
         .jagPage("Store & Orders", "Rep the Jaguars")
         .toolbar {
             ToolbarItem { Button { copyOpen() } label: { Label("Copy Open Orders", systemImage: "doc.on.doc") } }
-            ToolbarItem { Button { newRequest = true } label: { Label("New Request", systemImage: "plus") } }
+            ToolbarItem { Button { newRequest = RequestDraft(product: nil) } label: { Label("New Request", systemImage: "plus") }.coachOnly() }
         }
-        .sheet(isPresented: $newRequest) { OrderRequestEditor() }
+        .sheet(item: $newRequest) { draft in OrderRequestEditor(product: draft.product) }
         .confirmationDialog("Delete this order line?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
             Button("Delete", role: .destructive) { if let r = deleting { remove(r) }; deleting = nil }
         } message: { Text("This can't be undone.") }
@@ -125,7 +130,7 @@ struct OrdersView: View {
                         .font(.jagBody(13.5)).foregroundStyle(Color.jagMute).fixedSize(horizontal: false, vertical: true)
                 }
                 FlowRow(spacing: 8) {
-                    Button { newRequest = true } label: { Label("New Request", systemImage: "plus") }.buttonStyle(.jagProminent)
+                    Button { newRequest = RequestDraft(product: nil) } label: { Label("New Request", systemImage: "plus") }.buttonStyle(.jagProminent).coachOnly()
                     Link(destination: URL(string: Store.site)!) { Label("Open Website Store", systemImage: "safari") }
                         .buttonStyle(.jag(.jagBlue, prominent: false))
                     Link(destination: URL(string: Store.fanStore)!) { Label("Fan Store", systemImage: "bag") }
@@ -162,7 +167,7 @@ struct OrdersView: View {
         return HomeSection(title: "Order Requests", icon: "bag.fill", color: .jagPink) {
             Picker("", selection: $filter) { ForEach(["Open", "All"] + Store.statuses, id: \.self) { Text($0) } }
                 .labelsHidden().frame(width: 160)
-            Button { newRequest = true } label: { Label("New Request", systemImage: "plus") }.buttonStyle(.jag(.jagPink, compact: true))
+            Button { newRequest = RequestDraft(product: nil) } label: { Label("New Request", systemImage: "plus") }.buttonStyle(.jag(.jagPink, compact: true)).coachOnly()
         } content: {
             if rs.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
@@ -212,7 +217,7 @@ struct OrdersView: View {
                 ForEach(Store.statuses, id: \.self) { Text($0).tag($0) }
             }
             .labelsHidden().frame(width: 160)
-            Button { deleting = r } label: { Image(systemName: "trash") }.buttonStyle(.plain).foregroundStyle(Color.jagMute).frame(width: 20)
+            Button { deleting = r } label: { Image(systemName: "trash") }.buttonStyle(.plain).foregroundStyle(Color.jagMute).frame(width: 20).coachOnly()
         }
         .padding(.vertical, 9)
     }
@@ -274,11 +279,19 @@ struct OrdersView: View {
             Text(p.cat.uppercased()).font(.jagKicker(8.5)).tracking(1.2).foregroundStyle(c)
             Text(p.text).font(.jagBody(12)).foregroundStyle(Color.jagMute).lineLimit(3).fixedSize(horizontal: false, vertical: true)
             if requested > 0 { Tag(text: "\(requested) requested", color: .jagPink) }
+            Button {
+                newRequest = RequestDraft(product: p)
+            } label: {
+                Label("Request", systemImage: "cart.badge.plus")
+            }
+            .buttonStyle(.jag(c, prominent: false, compact: true))
+            .accessibilityLabel("Request \(p.name)")
+            .coachOnly()
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(Color.white.opacity(0.035), in: RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.line))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.line).allowsHitTesting(false))
     }
 
     // MARK: How ordering works
@@ -329,7 +342,7 @@ struct OrderRequestEditor: View {
     @EnvironmentObject var hub: HubStore
     @Environment(\.dismiss) var dismiss
     struct Item: Identifiable { let id = IDs.record(); var name = "Reversible Uniform"; var size = "M"; var qty = 1; var number = "" }
-    @State private var items = [Item()]
+    @State private var items: [Item]
     @State private var parent = ""
     @State private var player = ""
     @State private var phone = ""
@@ -337,26 +350,32 @@ struct OrderRequestEditor: View {
     @State private var notes = ""
     @State private var status = "New"
 
+    init(product: Store.Product? = nil) {
+        var item = Item()
+        if let product { item.name = product.name }
+        _items = State(initialValue: [item])
+    }
+
     var total: Int { items.map { (Store.product($0.name)?.price ?? 0) * $0.qty }.reduce(0, +) }
-    var canSave: Bool { !parent.trimmingCharacters(in: .whitespaces).isEmpty && !items.isEmpty }
+    var canSave: Bool { !items.isEmpty }
 
     var body: some View {
         VStack(spacing: 0) {
             Text("NEW ORDER REQUEST").font(.jagDisplay(18)).neon(.jagPink, radius: 8).padding(.top, 20)
             Form {
                 SwiftUI.Section("Items") {
-                    ForEach($items) { $it in
-                        HStack {
-                            Picker("", selection: $it.name) { ForEach(Store.products) { Text("\($0.name) · $\($0.price)").tag($0.name) } }
-                                .labelsHidden()
-                            Picker("", selection: $it.size) { ForEach(Store.sizes, id: \.self) { Text($0) } }.labelsHidden().frame(width: 72)
-                            Stepper("×\(it.qty)", value: $it.qty, in: 1...20).frame(width: 82)
-                            if it.name == "Reversible Uniform" {
-                                TextField("#", text: $it.number).frame(width: 40)
-                            }
-                            Button { items.removeAll { $0.id == it.id } } label: { Image(systemName: "minus.circle") }
-                                .buttonStyle(.plain).foregroundStyle(Color.jagMute).disabled(items.count == 1)
+                    ForEach($items) { $item in
+                        #if os(iOS)
+                        VStack(alignment: .leading, spacing: 8) {
+                            productPicker($item.name)
+                            HStack { itemOptions($item) }
                         }
+                        #else
+                        HStack {
+                            productPicker($item.name)
+                            itemOptions($item)
+                        }
+                        #endif
                     }
                     HStack {
                         Button { items.append(Item()) } label: { Label("Add Item", systemImage: "plus") }.buttonStyle(.jag(.jagBlue, prominent: false, compact: true))
@@ -365,13 +384,13 @@ struct OrderRequestEditor: View {
                     }
                 }
                 SwiftUI.Section("Family") {
-                    TextField("Parent name", text: $parent)
+                    TextField("Parent name (optional)", text: $parent)
                     Picker("Player", selection: $player) {
                         Text("Choose…").tag("")
                         ForEach(hub.players.filter { $0["active"].bool }) { Text($0["name"].str).tag($0["name"].str) }
                     }
-                    TextField("Phone", text: $phone)
-                    TextField("Email", text: $email)
+                    TextField("Phone (optional)", text: $phone)
+                    TextField("Email (optional)", text: $email)
                     TextField("Notes (name on the back, shoe size, pickup)", text: $notes, axis: .vertical).lineLimit(2...4)
                     Picker("Status", selection: $status) { ForEach(Store.statuses, id: \.self) { Text($0) } }
                 }
@@ -385,9 +404,40 @@ struct OrderRequestEditor: View {
             }
             .padding(16)
         }
+        #if os(macOS)
         .frame(width: 640, height: 600)
+        #endif
         .background(JagBackground())
         .preferredColorScheme(.dark)
+    }
+
+    private func productPicker(_ product: Binding<String>) -> some View {
+        Picker("Product", selection: product) {
+            ForEach(Store.products) { item in
+                Text("\(item.name) · $\(item.price)").tag(item.name)
+            }
+        }
+        .labelsHidden()
+    }
+
+    @ViewBuilder
+    private func itemOptions(_ item: Binding<Item>) -> some View {
+        Picker("Size", selection: item.size) {
+            ForEach(Store.sizes, id: \.self) { Text($0).tag($0) }
+        }
+        .labelsHidden().frame(width: 72)
+        Stepper("×\(item.wrappedValue.qty)", value: item.qty, in: 1...20).frame(width: 82)
+        if item.wrappedValue.name == "Reversible Uniform" {
+            TextField("#", text: item.number).frame(width: 40)
+        }
+        let id = item.wrappedValue.id
+        Button { items.removeAll { $0.id == id } } label: {
+            Image(systemName: "minus.circle")
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(Color.jagMute)
+        .accessibilityLabel("Remove item")
+        .disabled(items.count == 1)
     }
 
     func save() {

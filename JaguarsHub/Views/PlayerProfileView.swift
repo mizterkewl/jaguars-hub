@@ -34,7 +34,7 @@ struct PlayerProfileView: View {
         }
         .jagPage(p?["name"].str ?? "Player")
         .toolbar {
-            if let p { Button { editingPlayer = p } label: { Label("Edit Player", systemImage: "pencil") } }
+            if let p { Button { editingPlayer = p } label: { Label("Edit Player", systemImage: "pencil") }.coachOnly() }
         }
         .sheet(item: $editingPlayer) { PlayerEditor(doc: $0) }
         .sheet(item: $editingSeason) { e in SeasonEditor(edit: e) { HighSchoolStatsView.save($0, hub: hub) } }
@@ -101,7 +101,7 @@ struct PlayerProfileView: View {
         ]
         return HomeSection(title: "Player Info", icon: "person.text.rectangle.fill", color: .jagCyan) {
             Button { editingPlayer = p } label: { Label("Edit", systemImage: "pencil") }
-                .buttonStyle(.jag(.jagCyan, prominent: false, compact: true))
+                .buttonStyle(.jag(.jagCyan, prominent: false, compact: true)).coachOnly()
         } content: {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: compact ? 140 : 170), spacing: 12)], spacing: 12) {
                 ForEach(items, id: \.0) { label, value, icon, c in

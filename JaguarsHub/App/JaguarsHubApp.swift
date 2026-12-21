@@ -30,7 +30,7 @@ struct JaguarsHubApp: App {
             CommandMenu("Team") {
                 Button("Sync Now") { Task { await hub.sync() } }
                     .keyboardShortcut("r")
-                    .disabled(!hub.role.isMember)
+                    .disabled(hub.role == .unknown)
                 Divider()
                 ForEach(Section.visible(for: hub.role)) { s in
                     if let k = s.shortcut {
@@ -158,11 +158,15 @@ enum Section: String, CaseIterable, Identifiable, Hashable {
         }
     }
 
+    /// Everything anyone can browse without signing in. Playbook, Inbox and Player Accounts stay private.
+    static let publicSections: [Section] = [.home, .schedule, .reminders, .roster, .games, .stats, .hsstats,
+                                             .gallery, .news, .orders, .registrations]
+
     static func visible(for role: Role) -> [Section] {
         switch role {
         case .coach: allCases
-        case .player: [.playbook, .inbox]
-        default: []
+        case .player: publicSections + [.playbook, .inbox]
+        default: publicSections
         }
     }
 }

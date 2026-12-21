@@ -37,7 +37,7 @@ struct VideoHighlightsSection: View {
                 if !all.isEmpty { Text("\(all.count)").font(.jagBody(12, weight: .bold)).foregroundStyle(Color.jagMute) }
                 Spacer()
                 Button { adding = true } label: { Label(compact ? "Add" : "Add Highlight", systemImage: "plus") }
-                    .buttonStyle(.jag(.jagPink, prominent: true, compact: true))
+                    .buttonStyle(.jag(.jagPink, prominent: true, compact: true)).coachOnly()
             }
             if pid == nil && tagged.count > 1 {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -65,14 +65,14 @@ struct VideoHighlightsSection: View {
                                             .overlay(Circle().stroke(Color.white.opacity(0.25)))
                                     }
                                     .buttonStyle(.plain).padding(8)
-                                    .help("Delete this video")
+                                    .help("Delete this video").coachOnly()
                                     .accessibilityLabel("Delete \(VideoLinks.title(v))")
                                 }
                                 .contextMenu {
-                                    Button("Edit…") { editing = v }
+                                    Button("Edit…") { editing = v }.coachOnly()
                                     if !v["link"].str.isEmpty, let u = URL(string: v["link"].str) { Link("Open Link", destination: u) }
                                     Divider()
-                                    Button("Delete", role: .destructive) { deleting = v }
+                                    Button("Delete", role: .destructive) { deleting = v }.coachOnly()
                                 }
                         }
                     }

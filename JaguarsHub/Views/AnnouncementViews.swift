@@ -35,7 +35,7 @@ struct AnnouncementsSection: View {
                     if compact { Image(systemName: "plus") } else { Label("New Announcement", systemImage: "plus") }
                 }
                     .buttonStyle(.jag(.jagGold, compact: true))
-                    .accessibilityLabel("New Announcement")
+                    .accessibilityLabel("New Announcement").coachOnly()
             }
             if shown.isEmpty {
                 HStack(spacing: 10) {
@@ -108,18 +108,18 @@ struct AnnouncementsSection: View {
                     Button("Open on News page", systemImage: "arrow.up.right.square") { nav.openNews(d.path) }
                     Button(d["pinned"].bool ? "Unpin" : "Pin to the top", systemImage: d["pinned"].bool ? "pin.slash" : "pin") {
                         hub.update(d.path) { $0["pinned"] = .bool(!d["pinned"].bool) }
-                    }
-                    Button("Edit", systemImage: "pencil") { editing = d }
-                    Button("Delete", systemImage: "trash", role: .destructive) { deleting = d }
+                    }.coachOnly()
+                    Button("Edit", systemImage: "pencil") { editing = d }.coachOnly()
+                    Button("Delete", systemImage: "trash", role: .destructive) { deleting = d }.coachOnly()
                 } label: { Image(systemName: "ellipsis.circle").font(.system(size: 18)).foregroundStyle(Color.jagMute) }
             } else {
             HStack(spacing: 4) {
                 Button { nav.openNews(d.path) } label: { Image(systemName: "arrow.up.right.square") }.help("Open on the News page")
                 Button { hub.update(d.path) { $0["pinned"] = .bool(!d["pinned"].bool) } } label: {
                     Image(systemName: d["pinned"].bool ? "pin.slash" : "pin")
-                }.help(d["pinned"].bool ? "Unpin" : "Pin to the top")
-                Button { editing = d } label: { Image(systemName: "pencil") }.help("Edit")
-                Button { deleting = d } label: { Image(systemName: "trash") }.help("Delete")
+                }.help(d["pinned"].bool ? "Unpin" : "Pin to the top").coachOnly()
+                Button { editing = d } label: { Image(systemName: "pencil") }.help("Edit").coachOnly()
+                Button { deleting = d } label: { Image(systemName: "trash") }.help("Delete").coachOnly()
             }
             .buttonStyle(.plain).foregroundStyle(Color.jagMute).font(.system(size: 13))
             }

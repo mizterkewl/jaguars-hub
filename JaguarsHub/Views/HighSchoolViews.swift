@@ -146,7 +146,7 @@ struct HighSchoolStatsView: View {
                                          data: rec?["seasons"].object[currentSeason] ?? .object([:]),
                                          isNew: rec?["seasons"].object[currentSeason] == nil)
                 } label: { Label(list.isEmpty ? "Add Stats" : "Edit", systemImage: list.isEmpty ? "plus" : "pencil") }
-                    .buttonStyle(.jag(.jagPink, prominent: false, compact: true))
+                    .buttonStyle(.jag(.jagPink, prominent: false, compact: true)).coachOnly()
             }
             if list.isEmpty {
                 Text("No high school stats yet.").font(.jagBody(13)).foregroundStyle(Color.jagMute)

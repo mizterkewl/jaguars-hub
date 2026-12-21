@@ -7,7 +7,7 @@ enum Role: String, Codable {
     var isMember: Bool { self == .coach || self == .player }
 }
 
-/// Team data (coach only), the playbook (coach and approved players) and the sign-in state.
+/// Team data (anyone can read it, only the coach can change it), the playbook (coach and approved players) and the sign-in state.
 @MainActor
 final class HubStore: ObservableObject {
     @Published private(set) var role: Role = .unknown
@@ -75,6 +75,8 @@ final class HubStore: ObservableObject {
             await determineRole()
         } else {
             setRole(.signedOut)
+            await sync()
+            startTimer()
         }
     }
 
@@ -85,14 +87,12 @@ final class HubStore: ObservableObject {
             email = await Supabase.shared.session?.email ?? ""
             userID = await Supabase.shared.userID ?? ""
             setRole(Role(rawValue: r) ?? .pending)
-            if role.isMember {
-                _ = try? await Supabase.shared.rpc("hub_register")
-                await sync()
-                startTimer()
-            }
+            if role.isMember { _ = try? await Supabase.shared.rpc("hub_register") }
+            await sync()
+            startTimer()
         } catch {
             // Offline: keep the last known role and the saved copy.
-            if !(await Supabase.shared.hasSession) { setRole(.signedOut); return }
+            if !(await Supabase.shared.hasSession) { setRole(.signedOut); await sync(); startTimer(); return }
             email = await Supabase.shared.session?.email ?? ""
             userID = await Supabase.shared.userID ?? ""
             if role == .unknown || role == .signedOut { setRole(.pending) }
@@ -118,6 +118,8 @@ final class HubStore: ObservableObject {
         plays = [:]; savePlays()
         email = ""; userID = ""
         setRole(.signedOut)
+        await sync()
+        startTimer()
     }
 
     private func startTimer() {
@@ -131,15 +133,15 @@ final class HubStore: ObservableObject {
 
     private var syncing = false
     func sync(quiet: Bool = false) async {
-        guard !syncing, role.isMember else { return }
+        guard !syncing, role != .unknown else { return }
         syncing = true; defer { syncing = false }
         if !quiet { syncText = "Syncing…" }
         do {
+            if role.isCoach { await flushPending() }
+            let rows = try await Supabase.shared.selectAll("hub_docs", columns: "path,data")
+            var next: [String: JSON] = [:]
+            for r in rows { if let p = r["path"]?.string { next[p] = r["data"] ?? .null } }
             if role.isCoach {
-                await flushPending()
-                let rows = try await Supabase.shared.selectAll("hub_docs", columns: "path,data")
-                var next: [String: JSON] = [:]
-                for r in rows { if let p = r["path"]?.string { next[p] = r["data"] ?? .null } }
                 if rows.isEmpty && !docs.isEmpty {
                     // First native sign-in on a fresh project: this Mac seeds the server.
                     for (p, v) in docs { pending[p] = v }
@@ -147,14 +149,19 @@ final class HubStore: ObservableObject {
                     next = docs
                 }
                 for (p, v) in pending { if v.isNull { next[p] = nil } else { next[p] = v } }
-                if next != docs { docs = next }
-                saveDocs()
-                await postSiteNews()
+            } else if rows.isEmpty && !docs.isEmpty {
+                // Visitors: an empty answer means the server isn't sharing yet; keep the saved copy.
+                next = docs
             }
-            let pb = try await Supabase.shared.selectAll("hub_playbook", columns: "id,data")
-            var np: [String: JSON] = [:]
-            for r in pb { if let id = r["id"]?.string { np[id] = r["data"] ?? .null } }
-            if np != plays { plays = np; savePlays() }
+            if next != docs { docs = next }
+            saveDocs()
+            if role.isCoach { await postSiteNews() }
+            if role.isMember {
+                let pb = try await Supabase.shared.selectAll("hub_playbook", columns: "id,data")
+                var np: [String: JSON] = [:]
+                for r in pb { if let id = r["id"]?.string { np[id] = r["data"] ?? .null } }
+                if np != plays { plays = np; savePlays() }
+            } else if !plays.isEmpty { plays = [:]; savePlays() }
             lastSync = Date()
             syncText = pending.isEmpty ? "" : "\(pending.count) change(s) waiting to upload"
         } catch {
@@ -200,7 +207,8 @@ final class HubStore: ObservableObject {
     // MARK: Writing (coach)
 
     func save(_ path: String, _ data: JSON?) {
-        guard role.isCoach else { errorText = "Only the coach can make changes."; return }
+        // Visitors and players browse read-only: their edits are simply not kept (the server refuses them too).
+        guard role.isCoach else { return }
         docs[path] = data
         pending[path] = data ?? .null
         saveDocs()

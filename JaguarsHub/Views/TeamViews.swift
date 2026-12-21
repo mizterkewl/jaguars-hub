@@ -63,10 +63,12 @@ struct RosterView: View {
                                 .buttonStyle(RosterCardPress())
                                 .help("Open \(p["name"].str)'s page")
                                 .contextMenu {
-                                    Button("Edit…") { editing = p }
-                                    Button(p["active"].bool ? "Mark Inactive" : "Mark Active") { hub.update(p.path) { $0["active"] = .bool(!p["active"].bool) } }
-                                    Divider()
-                                    Button("Delete", role: .destructive) { deleting = p }
+                                    if hub.role.isCoach {
+                                        Button("Edit…") { editing = p }
+                                        Button(p["active"].bool ? "Mark Inactive" : "Mark Active") { hub.update(p.path) { $0["active"] = .bool(!p["active"].bool) } }
+                                        Divider()
+                                        Button("Delete", role: .destructive) { deleting = p }
+                                    }
                                 }
                         }
                     }
@@ -81,7 +83,7 @@ struct RosterView: View {
         .jagPage("Roster", "\(hub.players.filter { $0["active"].bool }.count) active")
         .toolbar {
             Toggle("Show inactive", isOn: $showInactive).checkboxToggle()
-            Button { adding = true } label: { Label("Add Player", systemImage: "plus") }.keyboardShortcut("n")
+            Button { adding = true } label: { Label("Add Player", systemImage: "plus") }.keyboardShortcut("n").coachOnly()
         }
         .sheet(isPresented: $adding) { PlayerEditor(doc: nil) }
         .sheet(item: $editing) { PlayerEditor(doc: $0) }
@@ -397,7 +399,7 @@ struct GamesView: View {
                             .font(.jagBody(12)).foregroundStyle(Color.jagMute)
                     }
                     .padding(.vertical, 3).tag(g.path)
-                    .contextMenu { Button("Delete Game", role: .destructive) { deleting = g } }
+                    .contextMenu { Button("Delete Game", role: .destructive) { deleting = g }.coachOnly() }
                 }
             }
             .macFrame(minWidth: 240, idealWidth: 280, maxWidth: 360)
@@ -408,7 +410,7 @@ struct GamesView: View {
             .macFrame(minWidth: 520, maxWidth: .infinity, maxHeight: .infinity)
         }
         .jagPage("Games & Box Scores")
-        .toolbar { Button { adding = true } label: { Label("New Game", systemImage: "plus") }.keyboardShortcut("n") }
+        .toolbar { Button { adding = true } label: { Label("New Game", systemImage: "plus") }.keyboardShortcut("n").coachOnly() }
         .sheet(isPresented: $adding) { GameEditor(doc: nil) { selection = $0 } }
         .confirmDelete("this game and its box score", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
             if let d = deleting { hub.delete(d.path); if selection == d.path { selection = nil } }

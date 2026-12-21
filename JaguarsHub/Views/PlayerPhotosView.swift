@@ -46,7 +46,7 @@ struct PlayerPhotosSection: View {
                         Button { viewing = g } label: { PhotoTile(g: g) }
                             .buttonStyle(RosterCardPress())
                             .contextMenu {
-                                Button("Untag from this player") { hub.update(g.path) { $0["pid"] = "" } }
+                                Button("Untag from this player") { hub.update(g.path) { $0["pid"] = "" } }.coachOnly()
                             }
                     }
                 }

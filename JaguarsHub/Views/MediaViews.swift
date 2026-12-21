@@ -48,7 +48,7 @@ struct GalleryView: View {
                             if selecting { if selected.contains(g.path) { selected.remove(g.path) } else { selected.insert(g.path) } }
                             else { viewing = g }
                         }
-                        .contextMenu { Button("Delete", role: .destructive) { remove([g]) } }
+                        .contextMenu { Button("Delete", role: .destructive) { remove([g]) }.coachOnly() }
                 }
             }
             .padding(compact ? 8 : 12)
@@ -70,13 +70,13 @@ struct GalleryView: View {
         .toolbar {
             ToolbarItemGroup {
                 Picker("Show", selection: $filter) { ForEach(["All", "Photos", "Videos", "Highlights"], id: \.self) { Text($0) } }
-                if selecting {
+                if selecting && hub.role.isCoach {
                     Button("Delete \(selected.count)") { confirmBulk = true }.disabled(selected.isEmpty)
                     Button("Done") { selecting = false; selected = [] }
-                } else {
+                } else if hub.role.isCoach {
                     Button("Select") { selecting = true }
                 }
-                Button { picking = true } label: { Label("Add Photos", systemImage: "plus") }.keyboardShortcut("n")
+                Button { picking = true } label: { Label("Add Photos", systemImage: "plus") }.keyboardShortcut("n").coachOnly()
             }
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.image, .movie], allowsMultipleSelection: true) { r in
@@ -222,7 +222,7 @@ struct NewsView: View {
         .onAppear { if compact && nav.newsArticle != nil { reading = true } }
         .onChange(of: nav.newsArticle) { p in if compact && p != nil { reading = true } }
         .jagPage("News", "\(items.count) stories")
-        .toolbar { Button { adding = true } label: { Label("New Post", systemImage: "plus") }.keyboardShortcut("n") }
+        .toolbar { Button { adding = true } label: { Label("New Post", systemImage: "plus") }.keyboardShortcut("n").coachOnly() }
         .sheet(isPresented: $adding) { SimplePostEditor(collection: "news", doc: nil, cats: Self.cats, bodyKey: "body", news: true) }
         .sheet(item: $editing) { SimplePostEditor(collection: "news", doc: $0, cats: Self.cats, bodyKey: "body", news: true) }
         .sheet(item: $editingAnnouncement) { AnnouncementEditor(doc: $0) }
@@ -244,7 +244,7 @@ struct NewsView: View {
     func storyList(_ items: [Doc], selected: Doc?) -> some View {
         List(selection: Binding(get: { selected?.path }, set: { nav.newsArticle = $0; if compact && $0 != nil { reading = true } })) {
             if items.isEmpty { EmptyState(icon: "newspaper", title: "No news", message: "Post team news and shout-outs with +.") }
-            ForEach(items) { n in row(n).tag(n.path).contextMenu { menu(n) } }
+            ForEach(items) { n in row(n).tag(n.path).contextMenu { menu(n).coachOnly() } }
         }
     }
 
@@ -304,7 +304,7 @@ struct NewsArticleView: View {
                     if !doc["expires"].str.isEmpty && doc["expires"].str < Dates.today { Tag(text: "Hidden (expired)", color: .secondary) }
                     Text(Dates.pretty(doc["date"].str)).font(.jagBody(13)).foregroundStyle(Color.jagMute)
                     Spacer()
-                    Button { edit() } label: { Label("Edit", systemImage: "pencil") }.buttonStyle(.jag(accent, prominent: false, compact: true))
+                    Button { edit() } label: { Label("Edit", systemImage: "pencil") }.buttonStyle(.jag(accent, prominent: false, compact: true)).coachOnly()
                 }
                 Text(doc["title"].str).font(.jagDisplay(26)).foregroundStyle(Color.jagInk).neon(accent, radius: 8)
                     .fixedSize(horizontal: false, vertical: true)
@@ -406,8 +406,8 @@ struct RegistrationsView: View {
                             case "approved": Tag(text: "On roster", color: .green)
                             case "declined": Tag(text: "Not approved", color: .secondary)
                             default:
-                                Button("Decline") { setKid(r, i, status: "declined", pid: "") }
-                                Button("Add to Roster") { approve(r, i, k) }.buttonStyle(.jagProminent)
+                                Button("Decline") { setKid(r, i, status: "declined", pid: "") }.coachOnly()
+                                Button("Add to Roster") { approve(r, i, k) }.buttonStyle(.jagProminent).coachOnly()
                             }
                         }
                     }
