@@ -1,0 +1,51 @@
+# Builds the Mac app and the iPhone/iPad app on every pull request and every
+# push to main, the same way scripts/release.sh does. It only checks
+# that both compile: nothing is installed, signed with an Apple account, or published.
+name: Build
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A newer push to the same pull request cancels the older run.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build (${{ matrix.name }})
+    # Intel Mac with Xcode 26. GitHub was short of Apple Silicon runners (xcode-27 and
+    # macos-26) in Dec 2026, and jobs there were dropped without starting.
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Mac
+            destination: generic/platform=macOS
+            settings: ONLY_ACTIVE_ARCH=NO ARCHS="arm64 x86_64"
+          - name: iPhone and iPad
+            destination: generic/platform=iOS
+            settings: CODE_SIGNING_ALLOWED=NO
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Show Xcode version
+        run: xcodebuild -version
+      - name: Build
+        run: >-
+          xcodebuild
+          -project JaguarsHub.xcodeproj
+          -scheme JaguarsHub
+          -configuration Release
+          -destination '${{ matrix.destination }}'
+          -derivedDataPath "$RUNNER_TEMP/dd"
+          ${{ matrix.settings }}
+          build
