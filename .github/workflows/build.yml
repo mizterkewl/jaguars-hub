@@ -1,6 +1,7 @@
 # Builds the Mac app and the iPhone/iPad app on every pull request and every
-# push to main, the same way scripts/release.sh does. It only checks that both compile: nothing is installed,
-# signed with an Apple account, or published.
+# push to main, the same way scripts/release.sh does. It only
+# checks that both compile: nothing is installed, signed with an Apple account,
+# or published.
 name: Build
 
 on:
@@ -19,7 +20,8 @@ concurrency:
 jobs:
   build:
     name: Build (${{ matrix.name }})
-    runs-on: xcode-27
+    # Xcode 26. GitHub's xcode-27 runners are too often unavailable to rely on (Dec 2026).
+    runs-on: macos-26
     timeout-minutes: 30
     strategy:
       fail-fast: false
