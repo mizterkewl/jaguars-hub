@@ -17,7 +17,14 @@ struct GalleryView: View {
 
     var items: [Doc] {
         (hub.list("gallery") + hub.list("highlights"))
-            .filter { filter == "All" || (filter == "Highlights" ? $0.collection == "highlights" : $0["kind"].str == (filter == "Videos" ? "video" : "image")) }
+            .filter {
+                switch filter {
+                case "All": true
+                case "Highlights": $0.collection == "highlights"
+                case "Untagged": $0.collection == "gallery" && $0["pid"].str.isEmpty
+                default: $0["kind"].str == (filter == "Videos" ? "video" : "image")
+                }
+            }
             .sorted { ($0["date"].str, $0["created"].int) > ($1["date"].str, $1["created"].int) }
     }
 
@@ -34,6 +41,16 @@ struct GalleryView: View {
                             if !cap.isEmpty && !compact {
                                 Text(cap).font(.jagBody(12)).lineLimit(1).padding(6).frame(maxWidth: .infinity, alignment: .leading)
                                     .background(.black.opacity(0.55)).foregroundStyle(.white)
+                            }
+                        }
+                        .overlay(alignment: .topLeading) {
+                            let name = hub.playerName(g["pid"].str)
+                            if !name.isEmpty {
+                                Label(name, systemImage: "tag.fill").labelStyle(.titleAndIcon)
+                                    .font(.jagBody(10.5, weight: .semibold)).lineLimit(1)
+                                    .padding(.horizontal, 7).padding(.vertical, 3)
+                                    .background(Color.jagBlue.opacity(0.85), in: Capsule())
+                                    .foregroundStyle(.white).padding(6)
                             }
                         }
                         .overlay(alignment: .topTrailing) {
@@ -69,8 +86,22 @@ struct GalleryView: View {
         .jagPage("Gallery", uploading > 0 ? "Uploading \(uploading)…" : "\(hub.list("gallery").count) items")
         .toolbar {
             ToolbarItemGroup {
-                Picker("Show", selection: $filter) { ForEach(["All", "Photos", "Videos", "Highlights"], id: \.self) { Text($0) } }
+                Picker("Show", selection: $filter) {
+                    ForEach(["All", "Photos", "Videos", "Highlights"] + (hub.role.isCoach ? ["Untagged"] : []), id: \.self) { Text($0) }
+                }
                 if selecting && hub.role.isCoach {
+                    Button(selected.count == items.count && !items.isEmpty ? "Select None" : "Select All") {
+                        selected = selected.count == items.count ? [] : Set(items.map(\.path))
+                    }
+                    Menu {
+                        ForEach(hub.players.filter { $0["active"].bool }) { p in
+                            Button(p["name"].str) { tag(p.key) }
+                        }
+                        Divider()
+                        Button("Remove Tag") { tag("") }
+                    } label: { Label("Tag \(selected.count)", systemImage: "tag").labelStyle(.titleAndIcon) }
+                    .disabled(selected.isEmpty)
+                    .help("Tag every selected photo with one player")
                     Button("Delete \(selected.count)") { confirmBulk = true }.disabled(selected.isEmpty)
                     Button("Done") { selecting = false; selected = [] }
                 } else if hub.role.isCoach {
@@ -106,6 +137,14 @@ struct GalleryView: View {
         }
     }
 
+    /// Tags every selected Gallery item with one player ("" removes the tag), then leaves select mode.
+    func tag(_ pid: String) {
+        for d in items where selected.contains(d.path) && d.collection == "gallery" && d["pid"].str != pid {
+            hub.update(d.path) { $0["pid"] = .string(pid) }
+        }
+        selected = []; selecting = false
+    }
+
     func remove(_ docs: [Doc]) {
         for d in docs {
             hub.delete(d.path)
@@ -128,7 +167,12 @@ struct MediaDetail: View {
             HStack {
                 Button { step(-1) } label: { Image(systemName: "chevron.left") }.keyboardShortcut(.leftArrow, modifiers: [])
                 Button { step(1) } label: { Image(systemName: "chevron.right") }.keyboardShortcut(.rightArrow, modifiers: [])
-                if doc.collection == "gallery" {
+                if doc.collection == "gallery" && !hub.role.isCoach {
+                    Text(doc["caption"].str).font(.jagBody(14))
+                    Spacer()
+                    let name = hub.playerName(doc["pid"].str)
+                    if !name.isEmpty { Label(name, systemImage: "tag.fill").foregroundStyle(Color.jagBlue) }
+                } else if doc.collection == "gallery" {
                     TextField("Caption", text: $caption).textFieldStyle(.roundedBorder)
                         .onSubmit { hub.update(doc.path) { $0["caption"] = .string(caption) } }
                     Picker("", selection: Binding(get: { hub.docs[doc.path]?["pid"]?.str ?? "" }, set: { v in hub.update(doc.path) { $0["pid"] = .string(v) } })) {
@@ -140,17 +184,49 @@ struct MediaDetail: View {
                     Spacer()
                 }
                 Text(Dates.pretty(doc["date"].str)).foregroundStyle(Color.jagMute)
-                Button("Done") { hub.update(doc.path) { if doc.collection == "gallery" { $0["caption"] = .string(caption) } }; close() }
+                Button("Done") { if hub.role.isCoach { hub.update(doc.path) { if doc.collection == "gallery" { $0["caption"] = .string(caption) } } }; close() }
                     .keyboardShortcut(.cancelAction)
             }
             .padding(12)
+            if doc.collection == "gallery" && hub.role.isCoach { quickTags }
         }
         .onAppear { caption = doc["caption"].str }
     }
 
+    /// One tap tags this photo with a player and moves to the next one.
+    var quickTags: some View {
+        let current = hub.docs[doc.path]?["pid"]?.str ?? ""
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                Text("Tag & next:").font(.jagBody(12)).foregroundStyle(Color.jagMute)
+                ForEach(hub.players.filter { $0["active"].bool }) { p in
+                    let on = p.key == current
+                    Button {
+                        hub.update(doc.path) { $0["pid"] = .string(p.key) }
+                        step(1)
+                    } label: {
+                        HStack(spacing: 5) {
+                            Avatar(name: p["name"].str, photo: p["photo"].str, size: 22)
+                            Text(p["name"].str.split(separator: " ").first.map(String.init) ?? p["name"].str)
+                                .font(.jagBody(12, weight: on ? .bold : .medium))
+                        }
+                        .padding(.horizontal, 8).padding(.vertical, 4)
+                        .background(on ? Color.jagBlue : Color.white.opacity(0.06), in: Capsule())
+                        .foregroundStyle(on ? Color.white : Color.jagInk)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Tag \(p["name"].str) and go to the next photo")
+                }
+                Button { step(1) } label: { Text("Skip").font(.jagBody(12)) }
+                    .buttonStyle(.plain).foregroundStyle(Color.jagMute).padding(.horizontal, 6)
+            }
+            .padding(.horizontal, 12).padding(.bottom, 10)
+        }
+    }
+
     func step(_ by: Int) {
         guard let i = items.firstIndex(of: doc), !items.isEmpty else { return }
-        if doc.collection == "gallery" && caption != doc["caption"].str { hub.update(doc.path) { $0["caption"] = .string(caption) } }
+        if hub.role.isCoach && doc.collection == "gallery" && caption != doc["caption"].str { hub.update(doc.path) { $0["caption"] = .string(caption) } }
         doc = items[(i + by + items.count) % items.count]
         caption = doc["caption"].str
     }

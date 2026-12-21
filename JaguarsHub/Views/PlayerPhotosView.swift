@@ -22,8 +22,11 @@ struct PlayerPhotosSection: View {
         HomeSection(title: "Photos", icon: "photo.stack.fill", color: .jagBlue) {
             Button { tagging = true } label: { Label(compact ? "Tag" : "Tag Photos", systemImage: "tag.fill") }
                 .buttonStyle(.jag(.jagBlue, prominent: false, compact: true))
+                .coachOnly()
         } content: {
-            if all.isEmpty {
+            if all.isEmpty && !hub.role.isCoach {
+                Text("No photos of this player yet.").font(.jagBody(13)).foregroundStyle(Color.jagMute)
+            } else if all.isEmpty {
                 Button { tagging = true } label: {
                     HStack(spacing: 14) {
                         Image(systemName: "photo.badge.plus").font(.system(size: 26)).foregroundStyle(Color.jagBlue)
@@ -114,7 +117,15 @@ struct PhotoTagger: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 14) {
                     ForEach(days, id: \.0) { day, items in
-                        Kicker(text: day.isEmpty ? "Undated" : Dates.pretty(day), color: .jagBlue)
+                        let paths = Set(items.map(\.path)), allOn = paths.isSubset(of: picked)
+                        HStack {
+                            Kicker(text: day.isEmpty ? "Undated" : Dates.pretty(day), color: .jagBlue)
+                            Spacer()
+                            Button(allOn ? "Clear day" : "Select day (\(items.count))") {
+                                if allOn { picked.subtract(paths) } else { picked.formUnion(paths) }
+                            }
+                            .buttonStyle(.plain).font(.jagBody(12, weight: .semibold)).foregroundStyle(Color.jagBlue)
+                        }
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: compact ? 92 : 120), spacing: 6)], spacing: 6) {
                             ForEach(items) { g in
                                 let on = picked.contains(g.path)
