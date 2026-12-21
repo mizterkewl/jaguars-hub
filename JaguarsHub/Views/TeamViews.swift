@@ -88,7 +88,7 @@ struct RosterView: View {
         .sheet(isPresented: $adding) { PlayerEditor(doc: nil) }
         .sheet(item: $editing) { PlayerEditor(doc: $0) }
         .confirmDelete("this player", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
-            if let d = deleting { hub.delete(d.path) }
+            if let d = deleting { hub.deletePlayer(d) }
         }
     }
 
@@ -311,7 +311,7 @@ struct PlayerEditor: View {
 
     var body: some View {
         EditorSheet(title: doc == nil ? "New Player" : "Edit Player", canSave: (d["name"]?.str ?? "").count >= 2 && !uploading,
-                    onSave: { if let doc { hub.save(doc.path, d) } else { hub.add("players", d) } }) {
+                    onSave: { hub.savePlayer(doc?.path, d) }) {
             HStack {
                 Avatar(name: d["name"]?.str ?? "", photo: d["photo"]?.str ?? "", size: 64)
                 Button(uploading ? "Uploading…" : "Choose Photo…") { picking = true }.disabled(uploading)
@@ -348,6 +348,7 @@ struct PlayerEditor: View {
         .onAppear {
             d = doc?.data ?? ["name": "", "num": "", "pos": "", "ht": "", "wt": "", "team": "16U", "grad": "", "school": "",
                               "lvl": "High school", "photo": "", "active": true]
+            if let doc { d["dob"] = .string(hub.birthDate(doc.key)) }
         }
     }
 }

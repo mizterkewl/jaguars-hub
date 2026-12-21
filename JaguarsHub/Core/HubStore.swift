@@ -7,7 +7,7 @@ enum Role: String, Codable {
     var isMember: Bool { self == .coach || self == .player }
 }
 
-/// Team data (anyone can read it, only the coach can change it), the playbook (coach and approved players) and the sign-in state.
+/// Team data (anyone can read the public part, only the coach can read the rest or change it), the playbook (coach and approved players) and the sign-in state.
 @MainActor
 final class HubStore: ObservableObject {
     @Published private(set) var role: Role = .unknown
@@ -116,6 +116,7 @@ final class HubStore: ObservableObject {
         timer?.invalidate(); timer = nil
         await Supabase.shared.signOut()
         plays = [:]; savePlays()
+        docs = Self.publicDocs(docs); saveDocs()
         email = ""; userID = ""
         setRole(.signedOut)
         await sync()
@@ -153,8 +154,10 @@ final class HubStore: ObservableObject {
                 // Visitors: an empty answer means the server isn't sharing yet; keep the saved copy.
                 next = docs
             }
+            if !role.isCoach { next = Self.publicDocs(next) }
             if next != docs { docs = next }
             saveDocs()
+            if role.isCoach { moveBirthDates() }
             if role.isCoach { await postSiteNews() }
             if role.isMember {
                 let pb = try await Supabase.shared.selectAll("hub_playbook", columns: "id,data")
@@ -174,7 +177,7 @@ final class HubStore: ObservableObject {
         let ups = pending.filter { !$0.value.isNull }, dels = pending.filter { $0.value.isNull }.map(\.key)
         do {
             let stamp = JSON.string(ISO8601DateFormatter().string(from: Date()))
-            let rows: [[String: JSON]] = ups.map { ["path": .string($0.key), "data": $0.value, "updated_at": stamp] }
+            let rows: [[String: JSON]] = ups.sorted { $0.key < $1.key }.map { ["path": .string($0.key), "data": $0.value, "updated_at": stamp] }
             for chunk in stride(from: 0, to: rows.count, by: 200) {
                 let part = Array(rows[chunk..<min(chunk + 200, rows.count)])
                 try await Supabase.shared.upsert("hub_docs", part)
@@ -238,6 +241,58 @@ final class HubStore: ObservableObject {
     }
 
     func delete(_ path: String) { save(path, nil) }
+
+    // MARK: Private records
+
+    /// Collections only the coach may read. supabase/public-read.sql enforces the same thing on the server.
+    static let privateCollections: Set<String> = ["orders", "registrations", "playerprivate"]
+
+    /// The part of the team data a visitor or player may keep on their device.
+    static func publicDocs(_ all: [String: JSON]) -> [String: JSON] {
+        var out: [String: JSON] = [:]
+        for (path, data) in all where !privateCollections.contains(String(path.prefix { $0 != "/" })) {
+            var d = data
+            if path.hasPrefix("players/"), d["dob"] != nil { d["dob"] = nil }
+            out[path] = d
+        }
+        return out
+    }
+
+    /// Birth dates live in `playerprivate/<player key>`, not in the public player record.
+    /// A date still in the player record was written by an older version, so it is the newest one.
+    func birthDate(_ pid: String) -> String {
+        let old = docs["players/" + pid]?["dob"]?.str ?? ""
+        return old.isEmpty ? (docs["playerprivate/" + pid]?["dob"]?.str ?? "") : old
+    }
+
+    private func setBirthDate(_ pid: String, _ dob: String) {
+        guard dob != (docs["playerprivate/" + pid]?["dob"]?.str ?? "") else { return }
+        update("playerprivate/" + pid) { $0["dob"] = .string(dob) }
+    }
+
+    /// Saves a player, keeping the birth date out of the public record.
+    func savePlayer(_ path: String?, _ data: JSON) {
+        var d = data
+        let dob = d["dob"]?.str ?? ""
+        d["dob"] = nil
+        if let path {
+            setBirthDate(Doc(path: path, data: d).key, dob)
+            save(path, d)
+        } else {
+            setBirthDate(add("players", d), dob)
+        }
+    }
+
+    func deletePlayer(_ p: Doc) {
+        if docs["playerprivate/" + p.key] != nil { delete("playerprivate/" + p.key) }
+        delete(p.path)
+    }
+
+    /// Moves birth dates saved by older versions out of the public player records.
+    /// Uploads go in path order, so the private copy is stored before the public one is cleared.
+    private func moveBirthDates() {
+        for p in list("players") where !p["dob"].str.isEmpty { savePlayer(p.path, p.data) }
+    }
 
     // MARK: Playbook
 

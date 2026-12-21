@@ -48,8 +48,8 @@ struct HomeView: View {
                     stat("Players", "\(hub.players.filter { $0["active"].bool }.count)", .roster, .jagPink)
                     stat("Games", "\(hub.list("games").count)", .games, .jagBlue)
                     stat("Unread", "\(inbox.totalUnread)", .inbox, .jagCyan)
-                    stat("Open orders", "\(openOrders)", .orders, .jagGold)
-                    stat("New sign-ups", "\(pendingRegs)", .registrations, .jagGreen)
+                    stat("Open orders", "\(openOrders)", .orders, .jagGold).coachOnly()
+                    stat("New sign-ups", "\(pendingRegs)", .registrations, .jagGreen).coachOnly()
                 }
                 HighlightsSection()
                 HomeStatsSection()

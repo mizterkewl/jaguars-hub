@@ -89,16 +89,17 @@ struct PlayerProfileView: View {
 
     func bio(_ p: Doc) -> some View {
         let wt = p["wt"].str
-        let items: [(String, String, String, Color)] = [
+        let all: [(String, String, String, Color)] = [
             ("Height", p["ht"].str, "ruler", .jagCyan),
             ("Weight", wt.isEmpty ? "" : (wt.hasSuffix("lb") ? wt : wt + " lb"), "scalemass", .jagBlue),
             ("Class", p["grad"].str, "graduationcap.fill", .jagGold),
-            ("Age", Self.age(p["dob"].str), "birthday.cake.fill", .jagPink),
+            ("Age", Self.age(hub.birthDate(p.key)), "birthday.cake.fill", .jagPink),
             ("Team", p["team"].str, "person.3.fill", .jagGreen),
             ("Position", p["pos"].str, "figure.basketball", .jagPink),
             ("Number", p["num"].str.isEmpty ? "" : "#" + p["num"].str, "number", .jagCyan),
             ("Level", p["lvl"].str, "building.columns.fill", .jagBlue),
         ]
+        let items = all.filter { hub.role.isCoach || $0.0 != "Age" }   // birth dates are only shared with the coach
         return HomeSection(title: "Player Info", icon: "person.text.rectangle.fill", color: .jagCyan) {
             Button { editingPlayer = p } label: { Label("Edit", systemImage: "pencil") }
                 .buttonStyle(.jag(.jagCyan, prominent: false, compact: true)).coachOnly()
@@ -120,7 +121,7 @@ struct PlayerProfileView: View {
             if !p["school"].str.isEmpty {
                 Label("School: " + p["school"].str, systemImage: "building.columns").font(.jagBody(13)).foregroundStyle(Color.jagMute)
             }
-            if p["dob"].str.isEmpty {
+            if hub.role.isCoach && hub.birthDate(p.key).isEmpty {
                 Text("Add a birth date in Edit to show the player's age.").font(.jagBody(12)).foregroundStyle(Color.jagMute)
             }
         }

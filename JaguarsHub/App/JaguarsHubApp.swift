@@ -158,9 +158,10 @@ enum Section: String, CaseIterable, Identifiable, Hashable {
         }
     }
 
-    /// Everything anyone can browse without signing in. Playbook, Inbox and Player Accounts stay private.
+    /// Everything anyone can browse without signing in. Orders and Registrations hold family contact details,
+    /// so they are for the coach only, like Player Accounts.
     static let publicSections: [Section] = [.home, .schedule, .reminders, .roster, .games, .stats, .hsstats,
-                                             .gallery, .news, .orders, .registrations]
+                                             .gallery, .news]
 
     static func visible(for role: Role) -> [Section] {
         switch role {
