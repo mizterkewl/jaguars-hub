@@ -71,25 +71,7 @@ extension HubStore {
             defaults.set(true, forKey: marker)
         }
         applyStatUpdates()
-        fixKwasiLeagueNote()
         addSponsorGallery()
-    }
-
-    /// Kwasi's stats note named the wrong league (CSSA). Vertex plays in the CPSAL. Applied once, and only if the old note is still there.
-    private func fixKwasiLeagueNote() {
-        let marker = "noteFix.applied.kwasi_cpsal_20261219"
-        let defaults = UserDefaults.standard
-        if defaults.bool(forKey: marker) { return }
-        guard let kwasi = players.first(where: { $0["name"].str.localizedCaseInsensitiveContains("Kwasi") }) else { return }
-        let path = "hsstats/" + kwasi.key
-        guard let rec = docs[path] else { defaults.set(true, forKey: marker); return }
-        let msg = rec["msg"]?.str ?? ""
-        if msg.contains("CSSA"), !msg.contains("CPSAL") {   // the corrected note names both leagues
-            update(path) { d in
-                d["msg"] = .string("No stats found. Vertex plays in the CPSAL, not the CSSA or PSAL. School phone 718-831-7877.")
-            }
-        }
-        defaults.set(true, forKey: marker)
     }
 
     /// Sponsored-athlete photos (already uploaded with the news posts) added to the Gallery, once.
