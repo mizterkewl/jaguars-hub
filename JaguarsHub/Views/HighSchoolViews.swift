@@ -7,6 +7,7 @@ struct HighSchoolStatsView: View {
     @Environment(\.isCompact) private var compact
     @EnvironmentObject var hub: HubStore
     @State private var editing: SeasonEdit?
+    @State private var editingNote: NoteEdit?
     @State private var showInactive = false
 
     struct SeasonEdit: Identifiable {
@@ -17,6 +18,13 @@ struct HighSchoolStatsView: View {
         var id: String { pid + "/" + season }
     }
 
+    /// A note being edited: a player's `msg`, or the `summary` of the latest stats check.
+    struct NoteEdit: Identifiable {
+        let path, key, stampKey, title: String
+        var text: String
+        var id: String { path }
+    }
+
     var players: [Doc] { hub.players.filter { showInactive || $0["active"].bool } }
     var log: Doc? { hub.doc("hsstats/_log") }
 
@@ -24,7 +32,7 @@ struct HighSchoolStatsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 // iPhone: the detailed sync log is left out to keep the page easy to read
-                if !compact, let log, !log["summary"].str.isEmpty { checkCard(log) }
+                if !compact, let log, hub.role.isCoach || !log["summary"].str.isEmpty { checkCard(log) }
                 leaders
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: (compact ? 300 : 420)), spacing: 14)], spacing: 14) {
                     ForEach(players) { playerCard($0) }
@@ -40,6 +48,7 @@ struct HighSchoolStatsView: View {
             }
         }
         .sheet(item: $editing) { e in SeasonEditor(edit: e) { save($0) } }
+        .sheet(item: $editingNote) { e in NoteEditor(edit: e) { saveNote($0) } }
     }
 
     // MARK: Data
@@ -69,6 +78,14 @@ struct HighSchoolStatsView: View {
         }
     }
 
+    /// Saves the note and marks it as checked now, so its date matches what it says.
+    func saveNote(_ e: NoteEdit) {
+        hub.update(e.path) { d in
+            d[e.key] = .string(e.text.trimmingCharacters(in: .whitespacesAndNewlines))
+            d[e.stampKey] = .now
+        }
+    }
+
     // MARK: Pieces
 
     func checkCard(_ log: Doc) -> some View {
@@ -79,6 +96,8 @@ struct HighSchoolStatsView: View {
                 if let ran = Dates.ms(log.data["ran"]) {
                     Text(ran.formatted(date: .abbreviated, time: .shortened)).font(.jagBody(12)).foregroundStyle(Color.jagMute)
                 }
+                noteButton("Edit stats check", NoteEdit(path: log.path, key: "summary", stampKey: "ran",
+                                                        title: "Latest stats check", text: log["summary"].str))
             }
             ForEach(log["summary"].str.split(separator: "\n").map(String.init), id: \.self) { line in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -153,8 +172,15 @@ struct HighSchoolStatsView: View {
             } else {
                 ForEach(list, id: \.0) { season, line in seasonRow(p.key, season, line) }
             }
-            if let msg = rec?["msg"].str, !msg.isEmpty {
-                Text(msg).font(.jagBody(12.5)).foregroundStyle(Color.jagMute).fixedSize(horizontal: false, vertical: true)
+            let msg = rec?["msg"].str ?? ""
+            if hub.role.isCoach || !msg.isEmpty {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(msg.isEmpty ? "No note" : msg).font(.jagBody(12.5)).foregroundStyle(Color.jagMute)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    noteButton("Edit note for \(p["name"].str)", NoteEdit(path: "hsstats/" + p.key, key: "msg", stampKey: "checked",
+                                                                          title: p["name"].str + " · Note", text: msg))
+                }
             }
             let links = rec?["links"].array ?? []
             if !links.isEmpty || rec?.data["checked"] != nil {
@@ -173,6 +199,11 @@ struct HighSchoolStatsView: View {
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .jagCard()
+    }
+
+    func noteButton(_ label: String, _ edit: NoteEdit) -> some View {
+        Button { editingNote = edit } label: { Image(systemName: "pencil") }
+            .buttonStyle(.plain).foregroundStyle(Color.jagMute).help(label).accessibilityLabel(label).coachOnly()
     }
 
     func sourceName(_ u: URL) -> String {
@@ -266,6 +297,21 @@ struct HSSeasonRow: View {
         .lineLimit(1).minimumScaleFactor(0.6)   // up to 12 columns share an iPhone's width
         .padding(.horizontal, 1)
         .frame(maxWidth: .infinity)
+    }
+}
+
+/// Edits one stats note. A text editor, so Return starts a new line (the stats check has one line per player).
+struct NoteEditor: View {
+    @State var edit: HighSchoolStatsView.NoteEdit
+    let onSave: (HighSchoolStatsView.NoteEdit) -> Void
+
+    var body: some View {
+        EditorSheet(title: edit.title, onSave: { onSave(edit) }) {
+            SwiftUI.Section("Everyone who opens the app can read this") {
+                TextEditor(text: $edit.text).scrollContentBackground(.hidden).frame(minHeight: 180)
+                    .accessibilityLabel("Note")
+            }
+        }
     }
 }
 
