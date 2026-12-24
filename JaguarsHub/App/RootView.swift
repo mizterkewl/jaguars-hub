@@ -184,6 +184,44 @@ struct SidebarFooter: View {
     @State private var showSignIn = false
     var online: Bool { hub.syncText.isEmpty || hub.syncText == "Syncing…" }
     var body: some View {
+        Group {
+            if hub.role.isMember {
+                statusRow(signIn: false)
+            } else {
+                // One row where there is room (iPhone); the button gets its own row in the narrow iPad and Mac sidebar.
+                ViewThatFits(in: .horizontal) {
+                    statusRow(signIn: true).frame(idealWidth: 300, maxWidth: .infinity)
+                    VStack(spacing: 10) {
+                        statusRow(signIn: false)
+                        signInButton(wide: true)
+                    }
+                }
+                .sheet(isPresented: $showSignIn) {
+                    SignInView().environmentObject(hub)
+                        .overlay(alignment: .topTrailing) {
+                            Button { showSignIn = false } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 22)) }
+                                .buttonStyle(.plain).foregroundStyle(Color.jagMute).padding(14)
+                        }
+                        .macFrame(minWidth: 480, minHeight: 560)
+                }
+                .onChange(of: hub.role) { r in if r.isMember { showSignIn = false } }
+            }
+        }
+        .padding(12)
+        .background(Color.white.opacity(0.03), in: RoundedRectangle(cornerRadius: 14))
+        .snowCap(radius: 14, color: .jagCyan, icicles: 7, seed: 3)
+        .padding(10)
+    }
+
+    func signInButton(wide: Bool) -> some View {
+        Button { showSignIn = true } label: {
+            Text(hub.role == .pending ? "Status" : "Sign In").lineLimit(1).frame(maxWidth: wide ? .infinity : nil)
+        }
+        .buttonStyle(.jag(.jagPink, compact: true))
+        .help("Players and coaches sign in for the Playbook and Inbox")
+    }
+
+    func statusRow(signIn: Bool) -> some View {
         HStack(spacing: 10) {
             Circle().fill(online ? Color.jagGreen : Color.jagGold).frame(width: 8, height: 8).neon(online ? .jagGreen : .jagGold, radius: 6)
             VStack(alignment: .leading, spacing: 2) {
@@ -195,20 +233,7 @@ struct SidebarFooter: View {
             Spacer()
             Button { Task { await hub.sync() } } label: { Image(systemName: "arrow.clockwise") }
                 .buttonStyle(.plain).foregroundStyle(Color.jagMute).help("Sync now (⌘R)")
-            if !hub.role.isMember {
-                Button { showSignIn = true } label: { Text(hub.role == .pending ? "Status" : "Sign In") }
-                    .buttonStyle(.jag(.jagPink, compact: true))
-                    .help("Players and coaches sign in for the Playbook and Inbox")
-                    .sheet(isPresented: $showSignIn) {
-                        SignInView().environmentObject(hub)
-                            .overlay(alignment: .topTrailing) {
-                                Button { showSignIn = false } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 22)) }
-                                    .buttonStyle(.plain).foregroundStyle(Color.jagMute).padding(14)
-                            }
-                            .macFrame(minWidth: 480, minHeight: 560)
-                    }
-                    .onChange(of: hub.role) { r in if r.isMember { showSignIn = false } }
-            }
+            if signIn { signInButton(wide: false).fixedSize() }
             #if os(iOS)
             Menu {
                 Button("Settings", systemImage: "gearshape") { showSettings = true }
@@ -225,10 +250,6 @@ struct SidebarFooter: View {
                 }
             #endif
         }
-        .padding(12)
-        .background(Color.white.opacity(0.03), in: RoundedRectangle(cornerRadius: 14))
-        .snowCap(radius: 14, color: .jagCyan, icicles: 7, seed: 3)
-        .padding(10)
     }
 }
 
