@@ -37,7 +37,10 @@ struct RosterView: View {
                                                    ("Forwards", "figure.run", .jagCyan), ("Centers", "figure.stand", .jagGold)]
     static let sorts = ["Name", "Number", "Class", "HS points", "Height"]
 
-    var teams: [String] { ["All"] + Set(hub.players.filter { showInactive || $0["active"].bool }.map { $0["team"].str }.filter { !$0.isEmpty }).union([postGrad]).sorted() }
+    /// The coach always sees Post-Grad, to add players to it. Everyone else sees it once it has a player.
+    var alwaysShown: Set<String> { hub.role.isCoach ? [postGrad] : [] }
+
+    var teams: [String] { ["All"] + Set(hub.players.filter { showInactive || $0["active"].bool }.map { $0["team"].str }.filter { !$0.isEmpty }).union(alwaysShown).sorted() }
 
     func inGroup(_ p: Doc) -> Bool {
         let pos = p["pos"].str.uppercased()
@@ -119,7 +122,7 @@ struct RosterView: View {
         let tallest = active.max { RosterStats.inches($0["ht"].str) < RosterStats.inches($1["ht"].str) }
         return TileRow(spacing: 12, compactColumns: 2) {
             summaryTile("Active players", "\(active.count)", "person.3.fill", .jagPink, nil)
-            summaryTile("Teams", "\(Set(active.map { $0["team"].str }.filter { !$0.isEmpty }).union([postGrad]).count)", "flag.fill", .jagCyan, nil)
+            summaryTile("Teams", "\(Set(active.map { $0["team"].str }.filter { !$0.isEmpty }).union(alwaysShown).count)", "flag.fill", .jagCyan, nil)
             summaryTile(compact ? "HS scorer" : "Top HS scorer", leader.map { "\(firstName($0.0)) · \(String(format: "%.1f", $0.1.ppg))" } ?? "—",
                         "flame.fill", .jagGold, leader?.0)
             summaryTile("Tallest", tallest.map { "\(firstName($0)) · \($0["ht"].str)" } ?? "—", "ruler.fill", .jagGreen, tallest)
@@ -170,7 +173,7 @@ struct RosterView: View {
                 }
                 .menuStyle(.button).buttonStyle(.plain).fixedSize()
             }
-            if teams.count > 1 {
+            if teams.count > (hub.role.isCoach ? 1 : 2) {
                 FlowRow(spacing: 8) {
                     ForEach(teams, id: \.self) { t in chip(t == "All" ? "All teams" : t, "flag.fill", .jagBlue, on: team == t) { team = t } }
                 }
