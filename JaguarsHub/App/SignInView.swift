@@ -70,7 +70,8 @@ struct SignInView: View {
                     .font(.jagBody(12)).foregroundStyle(Color.jagMute).multilineTextAlignment(.center)
             }
             Link("Privacy Policy and Chat Rules", destination: Legal.privacy).font(.jagBody(12.5))
-            Text(message).font(.jagBody(13)).foregroundStyle(Color.jagGold).multilineTextAlignment(.center).frame(minHeight: 18)
+            Text(message).font(.jagBody(13)).foregroundStyle(Color.jagGold).multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true).frame(minHeight: 18)
         }
     }
 
@@ -91,6 +92,8 @@ struct SignInView: View {
                     else { message = "" }
                 }
                 password = ""
+            } catch let e as AccountExistsError {
+                mode = .signIn; password = ""; message = e.localizedDescription
             } catch {
                 let m = error.localizedDescription
                 message = m.localizedCaseInsensitiveContains("confirm") ? "Coach Steve hasn't approved this account yet. Try again after he does." : m

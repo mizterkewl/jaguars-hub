@@ -5,6 +5,11 @@ struct SupabaseError: LocalizedError {
     var errorDescription: String? { message }
 }
 
+/// Someone tried to create an account with an email that already has one.
+struct AccountExistsError: LocalizedError {
+    var errorDescription: String? { "This email already has an account. Sign in with its password, or ask Coach Steve for help." }
+}
+
 struct Session: Codable {
     var accessToken: String
     var refreshToken: String
@@ -85,10 +90,17 @@ actor Supabase {
         try storeAuth(obj)
     }
 
-    /// Returns true when the account was signed in straight away.
+    /// Returns true when the account was signed in straight away. Throws `AccountExistsError` when the email is taken.
     func signUp(name: String, email: String, password: String) async throws -> Bool {
-        let obj = try await authCall("signup", ["email": email, "password": password, "data": ["full_name": name]])
+        let obj: [String: Any]
+        do {
+            obj = try await authCall("signup", ["email": email, "password": password, "data": ["full_name": name]])
+        } catch let e as SupabaseError where e.message.localizedCaseInsensitiveContains("already registered") {
+            throw AccountExistsError()
+        }
         if obj["access_token"] != nil { try storeAuth(obj); return true }
+        // For a taken email the server still answers OK, with a made-up user that has no identities.
+        if let ids = obj["identities"] as? [Any], ids.isEmpty { throw AccountExistsError() }
         return false
     }
 
