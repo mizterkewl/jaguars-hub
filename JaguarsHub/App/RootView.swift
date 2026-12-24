@@ -102,6 +102,14 @@ struct MainView: View {
             .toolbar(.hidden, for: .navigationBar)
             .onChange(of: nav.section) { _ in column = .detail }
             #endif
+            // Signing in (or being approved) opens the main page. A saved sign-in at launch doesn't come through here.
+            .onChange(of: hub.role) { r in
+                guard r.isMember else { return }
+                nav.section = .home
+                #if os(iOS)
+                column = .detail
+                #endif
+            }
     }
 
     func row(_ s: Section) -> some View {
