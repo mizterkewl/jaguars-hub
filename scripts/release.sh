@@ -6,7 +6,8 @@
 #
 # Steps: bump version and build number, build a universal (Apple Silicon + Intel) Mac app and an
 # iPhone/iPad app (.ipa), install the Mac zip to /Applications, commit, tag vX.Y.Z, push, create the
-# GitHub release with both downloads, then delete the build and temp files.
+# GitHub release with both downloads, then delete the build and temp files. Steps that need the internet
+# are tried up to 5 times. The release stays a hidden draft until both downloads are uploaded.
 set -euo pipefail
 
 REPO="mizterkewl/jaguars-hub"
@@ -15,6 +16,35 @@ ROOT="${0:A:h:h}"
 PBX="$ROOT/JaguarsHub.xcodeproj/project.pbxproj"
 WORK="$(mktemp -d -t jaguarshub-release)"
 trap 'rm -rf "$WORK"' EXIT
+
+# --- publishing ---
+retry() {   # retry <command...>: up to 5 tries, waiting a little longer after each failure
+  local n
+  for n in 1 2 3 4 5; do
+    "$@" && return 0
+    (( n < 5 )) || break
+    echo "Try $n of 5 failed. Trying again in $(( n * 10 )) seconds."
+    sleep $(( n * 10 ))
+  done
+  echo "Still failing after 5 tries: $1 $2 $3"
+  return 1
+}
+
+create_draft() {   # create_draft <tag> <title> <notes>: does nothing if an earlier try already made it
+  gh release view "$1" --repo "$REPO" >/dev/null 2>&1 ||
+    gh release create "$1" --repo "$REPO" --verify-tag --draft --title "$2" --notes "$3"
+}
+
+publish_release() {   # publish_release <tag> <title> <notes> <file...>
+  local tag="$1" title="$2" notes="$3" f
+  shift 3
+  retry create_draft "$tag" "$title" "$notes" || return 1
+  for f in "$@"; do   # one at a time: a slow connection times out less often
+    retry gh release upload "$tag" "$f" --repo "$REPO" --clobber || return 1
+  done
+  retry gh release edit "$tag" --repo "$REPO" --draft=false --latest || return 1
+}
+# --- end publishing ---
 
 install_zip() {   # install_zip <zip>: replace the app in /Applications with the one in the zip
   ditto -x -k "$1" "$WORK/unzipped"
@@ -71,14 +101,22 @@ install_zip "$ZIP"
 git add -A
 git commit -q -m "Release $VERSION" -m "$NOTES"
 git tag "v$VERSION"
-git push -q origin main "v$VERSION"
-gh release create "v$VERSION" "$ZIP" "$IPA" --repo "$REPO" --title "$APP_NAME $VERSION" --notes "$NOTES
+RELEASE_NOTES="$NOTES
 
 ### Install on a Mac
 Download **Jaguars-Hub-$VERSION-mac.zip**, open it and drag **$APP_NAME.app** into **Applications**. The first time only, right-click the app, choose **Open**, then **Open** again.
 
 ### Install on iPhone or iPad
 Download **Jaguars-Hub-$VERSION-ios.ipa** and install it with a sideloading tool such as [Sideloadly](https://sideloadly.io) or [AltStore](https://altstore.io), signing in with your own Apple ID. With a free Apple ID the app must be refreshed every 7 days. Needs iOS/iPadOS 18 or later."
+
+if ! { retry git push -q origin main "v$VERSION" && publish_release "v$VERSION" "$APP_NAME $VERSION" "$RELEASE_NOTES" "$ZIP" "$IPA"; }; then
+  # Keep the two downloads so the release can be finished without building again.
+  KEEP="$HOME/Downloads/Jaguars-Hub-$VERSION-unpublished"
+  mkdir -p "$KEEP" && cp "$ZIP" "$IPA" "$KEEP/"
+  open "/Applications/$APP_NAME.app"
+  echo "NOT PUBLISHED: $VERSION is on this Mac, but not released on GitHub. The downloads are in $KEEP"
+  exit 1
+fi
 
 open "/Applications/$APP_NAME.app"
 echo "Done: $VERSION is on this Mac and at https://github.com/$REPO/releases/tag/v$VERSION"
