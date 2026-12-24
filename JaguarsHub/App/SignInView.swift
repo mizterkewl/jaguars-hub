@@ -65,6 +65,11 @@ struct SignInView: View {
                 Text(mode == .signIn ? "New player? Create an account" : "I already have an account").frame(maxWidth: .infinity)
             }
             .buttonStyle(.jag(.jagBlue, prominent: false))
+            if mode == .signUp {
+                Text("By creating an account you agree to the chat rules and privacy policy. No bullying, threats or inappropriate messages: accounts that break the rules are removed. Under 13? Ask a parent to email Coach Steve instead.")
+                    .font(.jagBody(12)).foregroundStyle(Color.jagMute).multilineTextAlignment(.center)
+            }
+            Link("Privacy Policy and Chat Rules", destination: Legal.privacy).font(.jagBody(12.5))
             Text(message).font(.jagBody(13)).foregroundStyle(Color.jagGold).multilineTextAlignment(.center).frame(minHeight: 18)
         }
     }

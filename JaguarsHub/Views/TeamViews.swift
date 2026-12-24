@@ -326,6 +326,7 @@ struct PlayerEditor: View {
     @EnvironmentObject var hub: HubStore
     let doc: Doc?
     var team = HubStore.builtInTeams[0]   // for a new player
+    static func isPostGrad(_ team: String) -> Bool { HubStore.teamKey(team) == "postgrad" }
     @State private var d: JSON = [:]
     @State private var uploading = false
     @State private var picking = false
@@ -350,7 +351,10 @@ struct PlayerEditor: View {
             labeled("Position", "e.g. PG, G/F", "pos")
             labeled("Height", "e.g. 6'1", "ht")
             labeled("Weight (lb)", "e.g. 165", "wt")
-            TeamPicker(team: field($d, "team"))
+            TeamPicker(team: Binding(get: { d["team"]?.str ?? "" }, set: {
+                d["team"] = .string($0)
+                if Self.isPostGrad($0) { d["lvl"] = "Post grad" }
+            }))
             labeled("Class (grad year)", "e.g. 2029", "grad")
             Toggle("Birth date known", isOn: Binding(get: { !(d["dob"]?.str ?? "").isEmpty },
                                                      set: { d["dob"] = .string($0 ? Dates.iso.string(from: Calendar.current.date(byAdding: .year, value: -15, to: Date()) ?? Date()) : "") }))
@@ -375,7 +379,7 @@ struct PlayerEditor: View {
         }
         .onAppear {
             d = doc?.data ?? ["name": "", "num": "", "pos": "", "ht": "", "wt": "", "team": .string(team), "grad": "", "school": "",
-                              "lvl": "High school", "photo": "", "active": true]
+                              "lvl": .string(Self.isPostGrad(team) ? "Post grad" : "High school"), "photo": "", "active": true]
             if let doc { d["dob"] = .string(hub.birthDate(doc.key)) }
         }
     }

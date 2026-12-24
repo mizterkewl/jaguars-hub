@@ -112,6 +112,13 @@ final class HubStore: ObservableObject {
         return signedIn
     }
 
+    /// Permanently removes this person's account, name and messages from the server, then signs out here.
+    func deleteAccount() async throws {
+        guard !role.isCoach else { throw SupabaseError(message: "The coach account can't be deleted in the app.") }
+        try await Supabase.shared.rpc("hub_delete_my_account")
+        await signOut()
+    }
+
     func signOut() async {
         timer?.invalidate(); timer = nil
         await Supabase.shared.signOut()
@@ -363,6 +370,25 @@ final class HubStore: ObservableObject {
             Signup(id: $0["id"]?.str ?? "", name: $0["full_name"]?.string ?? "No name", email: $0["email"]?.str ?? "",
                    role: $0["role"]?.str ?? "", created: Dates.parseISO($0["created_at"]?.str ?? ""))
         }
+    }
+
+    struct Report: Identifiable, Hashable {
+        let id: String, body: String, sender: String, reporter: String, reason: String, created: Date?
+    }
+
+    /// Reported messages, newest first. `id` is the message's id.
+    func reports() async throws -> [Report] {
+        let r = try await Supabase.shared.rpc("coach_reports")
+        return r.array.map {
+            Report(id: $0["message_id"]?.str ?? "", body: $0["body"]?.str ?? "", sender: $0["sender"]?.str ?? "",
+                   reporter: $0["reporter"]?.str ?? "", reason: $0["reason"]?.str ?? "",
+                   created: Dates.parseISO($0["created_at"]?.str ?? ""))
+        }
+    }
+
+    func resolveReport(_ message: String, deleteMessage: Bool) async throws {
+        if deleteMessage { try await Supabase.shared.rpc("hub_delete_message", ["p_id": .string(message)]) }
+        try await Supabase.shared.rpc("coach_clear_report", ["p_message": .string(message)])
     }
 
     func setPlayer(_ uid: String, approve: Bool) async throws {
