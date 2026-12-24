@@ -1,0 +1,44 @@
+name: Release build 3.16.0
+on:
+  push:
+    branches: [claude/release-3.16.0]
+permissions:
+  contents: read
+jobs:
+  package:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26, macos-latest, macos-14]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Pick the newest Xcode
+        run: |
+          X=$(ls -d /Applications/Xcode*.app | grep -vi beta | sort -V | tail -1)
+          sudo xcode-select -s "$X"; xcodebuild -version
+      - name: Build both downloads
+        shell: zsh {0}
+        run: |
+          set -euo pipefail
+          VERSION=3.16.0; WORK="$RUNNER_TEMP"; APP="Jaguars Hub"; mkdir -p "$WORK/out" "$WORK/ipa/Payload"
+          xcodebuild -project JaguarsHub.xcodeproj -scheme JaguarsHub -configuration Release -destination 'generic/platform=macOS' \
+            -derivedDataPath "$WORK/dd" ONLY_ACTIVE_ARCH=NO ARCHS="arm64 x86_64" build -quiet
+          MAC="$WORK/dd/Build/Products/Release/$APP.app"
+          codesign --verify "$MAC"; lipo -archs "$MAC/Contents/MacOS/$APP"
+          defaults read "$MAC/Contents/Info.plist" CFBundleShortVersionString
+          ditto -c -k --sequesterRsrc --keepParent "$MAC" "$WORK/out/Jaguars-Hub-$VERSION-mac.zip"
+          xcodebuild -project JaguarsHub.xcodeproj -scheme JaguarsHub -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath "$WORK/dd" CODE_SIGNING_ALLOWED=NO build -quiet
+          ditto "$WORK/dd/Build/Products/Release-iphoneos/$APP.app" "$WORK/ipa/Payload/$APP.app"
+          (cd "$WORK/ipa" && zip -qry "$WORK/out/Jaguars-Hub-$VERSION-ios.ipa" Payload)
+          ls -l "$WORK/out"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: downloads-${{ matrix.os }}
+          path: ${{ runner.temp }}/out/*
+          retention-days: 3
