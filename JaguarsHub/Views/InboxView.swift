@@ -78,6 +78,7 @@ struct ThreadView: View {
     @State private var reporting: InboxStore.Message?
     @State private var reason = ""
     @State private var confirmDeleteThread = false
+    @State private var blocking: InboxStore.Message?
 
     var canPost: Bool { !thread.readonly || inbox.isCoach }
 
@@ -139,6 +140,12 @@ struct ThreadView: View {
                 TextField("What's wrong with it?", text: $reason, axis: .vertical).lineLimit(2...4)
             }
         }
+        .confirmationDialog("Block \(blocking.map { inbox.name($0.sender) } ?? "")?", isPresented: Binding(get: { blocking != nil }, set: { if !$0 { blocking = nil } }), titleVisibility: .visible, presenting: blocking) { m in
+            Button("Block and Report", role: .destructive) {
+                Task { await inbox.report(m.id, reason: "Blocked this person"); inbox.setBlocked(m.sender, true) }
+            }
+            Button("Block", role: .destructive) { inbox.setBlocked(m.sender, true) }
+        } message: { _ in Text("You won't see their messages anymore. You can unblock them in Settings.") }
         .confirmDelete("this conversation for everyone", isPresented: $confirmDeleteThread) { Task { await inbox.deleteThread() } }
     }
 
@@ -157,7 +164,10 @@ struct ThreadView: View {
                     if !m.deleted {
                         Button("Copy") { Platform.copy(m.body) }
                         if mine || inbox.isCoach { Button("Delete", role: .destructive) { Task { await inbox.deleteMessage(m.id) } } }
-                        if !mine { Button("Report…") { reporting = m } }
+                        if !mine {
+                            Button("Report…") { reporting = m }
+                            Button("Block \(inbox.name(m.sender))…", role: .destructive) { blocking = m }
+                        }
                     }
                 }
             Text(m.created.formatted(date: .abbreviated, time: .shortened)).font(.jagBody(10.5)).foregroundStyle(.tertiary)
@@ -184,7 +194,7 @@ struct PeoplePicker: View {
     @State private var search = ""
 
     var people: [InboxStore.Person] {
-        inbox.people.values.filter { $0.id != inbox.me && (search.isEmpty || $0.name.localizedCaseInsensitiveContains(search)) }
+        inbox.people.values.filter { $0.id != inbox.me && !(mode == .dm && inbox.blocked.contains($0.id)) && (search.isEmpty || $0.name.localizedCaseInsensitiveContains(search)) }
             .sorted { ($0.role == "coach" ? 0 : 1, $0.name) < ($1.role == "coach" ? 0 : 1, $1.name) }
     }
 

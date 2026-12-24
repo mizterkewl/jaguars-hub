@@ -45,7 +45,7 @@ struct JaguarsHubApp: App {
         #endif
         #if os(macOS)
         Settings {
-            SettingsView().environmentObject(hub).frame(width: 440)
+            SettingsView().environmentObject(hub).environmentObject(inbox).frame(width: 440)
         }
         #endif
     }

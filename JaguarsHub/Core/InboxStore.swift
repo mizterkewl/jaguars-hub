@@ -22,6 +22,8 @@ final class InboxStore: ObservableObject {
     @Published var openThread: String? { didSet { if openThread != oldValue { Task { await loadOpen() } } } }
     @Published var errorText: String?
     @Published private(set) var loaded = false
+    /// People this user has blocked. Kept on this device, separately for each account.
+    @Published private(set) var blocked: Set<String> = []
 
     var me = ""
     var isCoach = false
@@ -33,6 +35,7 @@ final class InboxStore: ObservableObject {
 
     func start(me: String, coach: Bool) {
         self.me = me; isCoach = coach
+        blocked = Set(UserDefaults.standard.stringArray(forKey: blockedKey) ?? [])
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
         Task { await load() }
         timer?.invalidate()
@@ -44,7 +47,7 @@ final class InboxStore: ObservableObject {
     func stop() {
         timer?.invalidate(); timer = nil
         people = [:]; threads = []; members = []; latest = [:]; unread = [:]; messages = []; openThread = nil
-        seenIDs = []; primed = false; loaded = false
+        seenIDs = []; primed = false; loaded = false; blocked = []
         Platform.setBadge(0)
     }
 
@@ -60,7 +63,7 @@ final class InboxStore: ObservableObject {
     func myMembership(_ thread: String) -> Member? { members.first { $0.threadID == thread && $0.userID == me } }
 
     var sortedThreads: [Thread] {
-        threads.sorted { (latest[$0.id]?.created ?? .distantPast) > (latest[$1.id]?.created ?? .distantPast) }
+        threads.filter { !isBlockedDM($0) }.sorted { (latest[$0.id]?.created ?? .distantPast) > (latest[$1.id]?.created ?? .distantPast) }
     }
 
     private func msg(_ r: [String: JSON]) -> Message? {
@@ -91,7 +94,7 @@ final class InboxStore: ObservableObject {
                 return Member(threadID: t, userID: u, muted: r["muted"]?.bool ?? false,
                               lastRead: Dates.parseISO(r["last_read_at"]?.str ?? "") ?? .distantPast)
             }
-            let recent = l.compactMap(msg)
+            let recent = l.compactMap(msg).filter { !blocked.contains($0.sender) }
             var lat: [String: Message] = [:], un: [String: Int] = [:]
             for x in recent where lat[x.threadID] == nil { lat[x.threadID] = x }
             for x in recent where x.sender != me && !x.deleted {
@@ -132,7 +135,7 @@ final class InboxStore: ObservableObject {
                 filters: [URLQueryItem(name: "thread_id", value: "eq.\(id)"),
                           URLQueryItem(name: "order", value: "created_at.asc"), URLQueryItem(name: "limit", value: "500")])
             guard id == openThread else { return }
-            let next = rows.compactMap(msg)
+            let next = rows.compactMap(msg).filter { !blocked.contains($0.sender) }
             if next != messages { messages = next }
             if markRead, unread[id] != nil || myMembership(id) != nil {
                 _ = try? await Supabase.shared.rpc("hub_mark_read", ["p_thread": .string(id)])
@@ -142,10 +145,26 @@ final class InboxStore: ObservableObject {
         } catch { errorText = error.localizedDescription }
     }
 
+    // MARK: Blocking
+
+    private var blockedKey: String { "inbox.blocked." + me }
+
+    private func isBlockedDM(_ t: Thread) -> Bool {
+        t.kind != "group" && members.contains { $0.threadID == t.id && $0.userID != me && blocked.contains($0.userID) }
+    }
+
+    func setBlocked(_ person: String, _ on: Bool) {
+        if on { blocked.insert(person) } else { blocked.remove(person) }
+        UserDefaults.standard.set(Array(blocked), forKey: blockedKey)
+        messages.removeAll { blocked.contains($0.sender) }
+        if let o = openThread, let t = threads.first(where: { $0.id == o }), isBlockedDM(t) { openThread = nil }
+        Task { await load(quiet: true) }
+    }
+
     // MARK: Actions
 
     func send(_ text: String) async {
-        let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let body = WordFilter.clean(text.trimmingCharacters(in: .whitespacesAndNewlines))
         guard let t = openThread, !body.isEmpty else { return }
         do {
             try await Supabase.shared.insert("hub_messages", ["thread_id": .string(t), "sender_id": .string(me), "body": .string(String(body.prefix(1200)))])
@@ -196,5 +215,22 @@ final class InboxStore: ObservableObject {
     func report(_ id: String, reason: String) async {
         do { try await Supabase.shared.insert("hub_reports", ["message_id": .string(id), "reporter_id": .string(me), "reason": .string(reason)]) }
         catch { errorText = error.localizedDescription }
+    }
+}
+
+/// Masks swear words before a chat message is sent.
+enum WordFilter {
+    private static let pattern = try? NSRegularExpression(
+        pattern: "\\b(fuck\\w*|motherfuck\\w*|shit\\w*|bullshit|bitch\\w*|asshole\\w*|dickhead\\w*|cunt\\w*|slut\\w*|whore\\w*|bastard\\w*|kys)\\b",
+        options: .caseInsensitive)
+
+    static func clean(_ text: String) -> String {
+        guard let pattern else { return text }
+        var out = text
+        for m in pattern.matches(in: text, range: NSRange(text.startIndex..., in: text)).reversed() {
+            guard let r = Range(m.range, in: out) else { continue }
+            out.replaceSubrange(r, with: String(repeating: "*", count: out[r].count))
+        }
+        return out
     }
 }

@@ -211,7 +211,7 @@ struct SidebarFooter: View {
                 .foregroundStyle(Color.jagMute)
                 .sheet(isPresented: $showSettings) {
                     NavigationStack {
-                        SettingsView().environmentObject(hub)
+                        SettingsView().environmentObject(hub).environmentObject(inbox)
                             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showSettings = false } } }
                     }
                 }
@@ -224,8 +224,18 @@ struct SidebarFooter: View {
     }
 }
 
+/// Pages and contacts shown in Settings and at sign-up.
+enum Legal {
+    static let privacy = URL(string: "https://jaguarshq.com/privacy/")!
+    static let contact = URL(string: "mailto:thejaeinc@gmail.com")!
+}
+
 struct SettingsView: View {
     @EnvironmentObject var hub: HubStore
+    @EnvironmentObject var inbox: InboxStore
+    @State private var confirmDelete = false
+    @State private var deleting = false
+    @State private var deleteError: String?
     @AppStorage(Holiday.settingKey) private var holiday = true
     var body: some View {
         Form {
@@ -244,9 +254,34 @@ struct SettingsView: View {
                 }
             }
             if Holiday.inSeason() { Toggle("Christmas lights and snow", isOn: $holiday) }
+            Link("Privacy Policy and Chat Rules", destination: Legal.privacy)
+            Link("Contact thejaeinc@gmail.com", destination: Legal.contact)
+            if !inbox.blocked.isEmpty {
+                SwiftUI.Section("Blocked people") {
+                    ForEach(inbox.blocked.sorted(), id: \.self) { id in
+                        LabeledContent(inbox.name(id)) { Button("Unblock") { inbox.setBlocked(id, false) } }
+                    }
+                }
+            }
+            if hub.role == .player || hub.role == .pending {
+                SwiftUI.Section {
+                    Button("Delete Account…", role: .destructive) { confirmDelete = true }.disabled(deleting)
+                    if deleting { ProgressView().controlSize(.small) }
+                    if let deleteError { Text(deleteError).foregroundStyle(Color.jagGold) }
+                }
+            }
         }
         .font(.jagBody(13))
         .padding(20)
         .preferredColorScheme(.dark)
+        .confirmationDialog("Delete your account?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete Account", role: .destructive) {
+                deleting = true; deleteError = nil
+                Task {
+                    do { try await hub.deleteAccount() } catch { deleteError = error.localizedDescription }
+                    deleting = false
+                }
+            }
+        } message: { Text("This permanently deletes your sign-in, your name and every message you sent. It can't be undone.") }
     }
 }

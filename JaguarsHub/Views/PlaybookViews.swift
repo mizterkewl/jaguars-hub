@@ -464,9 +464,13 @@ struct AccountsView: View {
     @State private var list: [HubStore.Signup]?
     @State private var failed = false
     @State private var removing: HubStore.Signup?
+    @State private var reports: [HubStore.Report] = []
 
     var body: some View {
         List {
+            if !reports.isEmpty {
+                SwiftUI.Section("Reported messages (\(reports.count))") { ForEach(reports) { reportRow($0) } }
+            }
             if let list {
                 let pend = list.filter { $0.role == "pending" }, players = list.filter { $0.role == "player" }
                 SwiftUI.Section("Waiting for approval") {
@@ -494,6 +498,26 @@ struct AccountsView: View {
         } message: { Text("They won't see the Playbook or Inbox until you approve them again.") }
     }
 
+    func reportRow(_ r: HubStore.Report) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(r.body).font(.jagBody(14))
+            Text("From \(r.sender) · reported by \(r.reporter)" + (r.reason.isEmpty ? "" : ": \(r.reason)"))
+                .font(.jagBody(12)).foregroundStyle(Color.jagMute)
+            HStack {
+                Button("Delete Message", role: .destructive) { resolve(r, delete: true) }.buttonStyle(.jagProminent)
+                Button("Keep It") { resolve(r, delete: false) }.buttonStyle(.jag)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    func resolve(_ r: HubStore.Report, delete: Bool) {
+        Task {
+            do { try await hub.resolveReport(r.id, deleteMessage: delete); await load() }
+            catch { hub.errorText = error.localizedDescription }
+        }
+    }
+
     func row<B: View>(_ u: HubStore.Signup, @ViewBuilder _ button: () -> B) -> some View {
         HStack {
             Avatar(name: u.name, size: 30)
@@ -508,6 +532,7 @@ struct AccountsView: View {
 
     func load() async {
         do { list = try await hub.signups(); failed = false } catch { failed = true }
+        reports = (try? await hub.reports()) ?? []
     }
 
     func set(_ u: HubStore.Signup, _ approve: Bool) {
