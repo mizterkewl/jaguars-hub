@@ -13,6 +13,7 @@ struct RosterView: View {
     @State private var deleting: Doc?
     @State private var team = "All"
     @State private var addingTeam = false
+    @State private var fillingTeam = false
     @State private var removingTeam: Doc?
     @State private var group = "All"
     @State private var sort = "Name"
@@ -87,6 +88,7 @@ struct RosterView: View {
             Button { adding = true } label: { Label("Add Player", systemImage: "plus") }.keyboardShortcut("n").coachOnly()
         }
         .sheet(isPresented: $adding) { PlayerEditor(doc: nil, team: team == "All" ? HubStore.builtInTeams[0] : team) }
+        .sheet(isPresented: $fillingTeam) { TeamPlayersSheet(team: team) }
         .newTeamAlert(isPresented: $addingTeam) { team = $0 }
         .confirmDelete("the team \(removingTeam?["name"].str ?? "")", isPresented: Binding(get: { removingTeam != nil }, set: { if !$0 { removingTeam = nil } })) {
             if let t = removingTeam { hub.delete(t.path); team = "All" }
@@ -101,9 +103,9 @@ struct RosterView: View {
         let teamIsEmpty = team != "All" && !hub.players.contains {
             (showInactive || $0["active"].bool) && HubStore.teamKey($0["team"].str) == HubStore.teamKey(team)
         }
-        let coachHint = hub.role.isCoach ? "Add players with the + button, or edit a player to change their team." : "Players will show here once they join."
+        let coachHint = hub.role.isCoach ? "Use the Add players button above to put players on this team." : "Players will show here once they join."
         return EmptyState(icon: "person.3", title: teamIsEmpty ? "No \(team) players yet" : hub.players.isEmpty ? "No players" : "No matches",
-                          message: teamIsEmpty || hub.players.isEmpty ? coachHint : "Try another team, position or search.")
+                          message: teamIsEmpty ? coachHint : hub.players.isEmpty ? "Add players with the + button." : "Try another team, position or search.")
     }
 
     // MARK: Summary
@@ -175,6 +177,10 @@ struct RosterView: View {
                         }
                 }
                 chip("Add team", "plus", .jagGreen, on: false) { addingTeam = true }.coachOnly()
+            }
+            if team != "All" {
+                Button { fillingTeam = true } label: { Label("Add players to \(team)", systemImage: "person.badge.plus") }
+                    .buttonStyle(.jag(.jagPink, compact: true)).coachOnly()
             }
             Text("\(count) player\(count == 1 ? "" : "s") · tap a card to open their page")
                 .font(.jagBody(12)).foregroundStyle(Color.jagMute)
