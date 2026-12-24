@@ -85,6 +85,7 @@ extension View {
         self.fullWidthBesideStatusStrip()
             .navigationTitle(title)
             .scrollContentBackground(.hidden)
+            .holidayGarland()
             .background(JagBackground())
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)

@@ -20,6 +20,7 @@ struct RootView: View {
             case .signedOut, .pending, .coach, .player:
                 // Everyone can browse the public sections; signing in adds Playbook and Inbox.
                 MainView()
+                    .overlay { WhenHoliday { SnowLayer(section: nav.section ?? .home).ignoresSafeArea() } }
             }
         }
         .font(.jagBody(14))
@@ -75,8 +76,9 @@ struct MainView: View {
             VStack(spacing: 0) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 3) {
+                        WhenHoliday { Color.clear.frame(height: 5) }   // headroom for the hat
                         HStack(spacing: 10) {
-                            Logo().frame(width: 38, height: 38).neon(.jagPink, radius: 10)
+                            Logo().frame(width: 38, height: 38).neon(.jagPink, radius: 10).santaHat(logo: 38)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("JAGUARS").font(.jagDisplay(15)).foregroundStyle(Color.jagInk).neon(.jagPink, radius: 8)
                                 Kicker(text: "Academy Elite", color: .jagPink)
@@ -217,12 +219,14 @@ struct SidebarFooter: View {
         }
         .padding(12)
         .background(Color.white.opacity(0.03), in: RoundedRectangle(cornerRadius: 14))
+        .snowCap(radius: 14, color: .jagCyan, icicles: 7, seed: 3)
         .padding(10)
     }
 }
 
 struct SettingsView: View {
     @EnvironmentObject var hub: HubStore
+    @AppStorage(Holiday.settingKey) private var holiday = true
     var body: some View {
         Form {
             LabeledContent("Signed in as", value: hub.email.isEmpty ? "Not signed in" : hub.email)
@@ -239,6 +243,7 @@ struct SettingsView: View {
                     Platform.openNotificationSettings()
                 }
             }
+            if Holiday.inSeason() { Toggle("Christmas lights and snow", isOn: $holiday) }
         }
         .font(.jagBody(13))
         .padding(20)

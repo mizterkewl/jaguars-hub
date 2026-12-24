@@ -24,10 +24,14 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 18) {
                 AdaptiveStack(spacing: compact ? 14 : 26, rowAlignment: .center) {
                     Logo().frame(width: compact ? 84 : 132, height: compact ? 84 : 132).neon(.jagPink, radius: 26)
+                        .santaHat(logo: compact ? 84 : 132)
                     VStack(alignment: .leading, spacing: 8) {
                         Kicker(text: Date().formatted(.dateTime.weekday(.wide).month(.wide).day()), color: .jagCyan)
-                        Text("JAGUARS ACADEMY ELITE").font(.jagDisplay(compact ? 26 : 34)).foregroundStyle(Color.white)
-                            .neon(.jagPink, radius: 16).lineLimit(2).minimumScaleFactor(0.6)
+                        HStack(spacing: 0) {
+                            Text("JAGUARS ACADEMY ELITE").font(.jagDisplay(compact ? 26 : 34)).foregroundStyle(Color.white)
+                                .neon(.jagPink, radius: 16).lineLimit(2).minimumScaleFactor(0.6)
+                            if !compact { WhenHoliday { Color.clear.frame(width: 150, height: 1) } }   // room for the ornaments
+                        }
                         Text("Team hub for coaches and players.").font(.jagBody(15)).foregroundStyle(Color.jagMute)
                         AdaptiveStack(spacing: compact ? 6 : 16, rowAlignment: .center) {
                             statusDot("Synced", hub.syncText.isEmpty)
@@ -39,6 +43,8 @@ struct HomeView: View {
                 }
                 .padding(compact ? 18 : 26)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .background { Color.clear.snowCap(radius: 26, color: .jagCyan, icicles: 13, seed: 5) }   // behind the logo's hat
+                .background(alignment: .topTrailing) { WhenHoliday { HomeOrnaments(compact: compact).padding(.trailing, compact ? 14 : 24) } }
                 .background(LinearGradient(colors: [Color.jagPink.opacity(0.15), Color.jagBlue.opacity(0.12), .clear], startPoint: .topLeading, endPoint: .bottomTrailing),
                             in: RoundedRectangle(cornerRadius: 26))
                 .background(Color(hex: 0x11131C), in: RoundedRectangle(cornerRadius: 26))
@@ -97,6 +103,7 @@ struct HomeView: View {
                     }
                     Button("All news") { nav.section = .news }.buttonStyle(.jag(.jagCyan, prominent: false, compact: true))
                 }
+                WhenHoliday { LazyVStack { WinterCourt() } }   // lazy: it only animates while it's on screen
             }
             .padding(compact ? 14 : 24)
             .fitScreenWidth()

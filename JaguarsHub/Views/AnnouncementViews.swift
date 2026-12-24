@@ -54,6 +54,7 @@ struct AnnouncementsSection: View {
                                    startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 24))
         .background(Color(hex: 0x11131C), in: RoundedRectangle(cornerRadius: 24))
         .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color.jagGold.opacity(0.45)))
+        .snowCap(radius: 24, color: .jagGold, icicles: compact ? 7 : 12, seed: 21)
         .shadow(color: .jagGold.opacity(0.18), radius: 22)
         .sheet(isPresented: $creating) { AnnouncementEditor(doc: nil) }
         .sheet(item: $editing) { AnnouncementEditor(doc: $0) }
