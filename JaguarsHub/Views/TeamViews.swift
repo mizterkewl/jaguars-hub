@@ -481,6 +481,7 @@ struct GameEditor: View {
 
 struct BoxScoreEditor: View {
     @EnvironmentObject var hub: HubStore
+    @Environment(\.isCompact) private var compact
     let path: String
     @State private var details = false
     @State private var adding = false
@@ -495,16 +496,18 @@ struct BoxScoreEditor: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                HStack(alignment: .center, spacing: 20) {
+                AdaptiveStack(spacing: compact ? 10 : 20, rowAlignment: .center) {
                     VStack(alignment: .leading) {
                         Text("Jaguars vs \(game["opp"]?.str ?? "")").font(.jagDisplay(24))
                         Text([Dates.pretty(game["date"]?.str ?? ""), game["site"]?.str ?? "", game["event"]?.str ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
                             .foregroundStyle(Color.jagMute)
                     }
-                    Spacer()
-                    scoreStepper("Jaguars", "us")
-                    Text("–").font(.largeTitle)
-                    scoreStepper(game["opp"]?.str ?? "Them", "them")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    HStack(spacing: 20) {
+                        scoreStepper("Jaguars", "us")
+                        Text("–").font(.largeTitle)
+                        scoreStepper(game["opp"]?.str ?? "Them", "them")
+                    }
                 }
                 if game["live"]?.bool == true {
                     HStack {
@@ -512,39 +515,44 @@ struct BoxScoreEditor: View {
                         Button("Mark Final") { hub.update(path) { $0["live"] = false } }.coachOnly()
                     }.font(.jagBody(13)).foregroundStyle(Color.jagMute)
                 }
-                Grid(alignment: .trailing, horizontalSpacing: 6, verticalSpacing: 6) {
-                    GridRow {
-                        Text("Player").gridColumnAlignment(.leading)
-                        ForEach(Box.keys, id: \.self) { Text(Box.labels[$0]!).frame(width: 44) }
-                        Text("PTS").frame(width: 40).foregroundStyle(Color.jagPink)
-                        Text("")
-                    }
-                    .font(.jagBody(11.5, weight: .bold)).foregroundStyle(Color.jagMute)
-                    Divider()
-                    ForEach(lines, id: \.pid) { l in
-                        GridRow {
-                            Text((l.num.isEmpty ? "" : "#\(l.num) ") + l.name).lineLimit(1).frame(minWidth: 130, alignment: .leading)
-                            ForEach(Box.keys, id: \.self) { k in
-                                if hub.role.isCoach {
-                                    TextField("0", value: stat(l.pid, k), format: .number)
-                                        .multilineTextAlignment(.trailing).textFieldStyle(.roundedBorder).frame(width: 44)
-                                } else {
-                                    Text("\(Box.n(box[l.pid] ?? [:], k))").monospacedDigit().frame(width: 44)
-                                }
+                // The stats are wider than an iPhone or an upright iPad, so they scroll sideways while the names stay put.
+                HStack(alignment: .top, spacing: 8) {
+                    nameColumn
+                    ScrollView(.horizontal) {
+                        Grid(alignment: .trailing, horizontalSpacing: 6, verticalSpacing: 6) {
+                            GridRow {
+                                ForEach(Box.keys, id: \.self) { Text(Box.labels[$0]!).frame(width: 44) }
+                                Text("PTS").frame(width: 40).foregroundStyle(Color.jagPink)
+                                Text("")
                             }
-                            Text("\(Box.pts(box[l.pid] ?? [:]))").bold().monospacedDigit().foregroundStyle(Color.jagPink).frame(width: 40)
-                            Button { hub.update(path) { g in var b = g["box"]?.object ?? [:]; b[l.pid] = nil; g["box"] = .object(b) } } label: {
-                                Image(systemName: "minus.circle")
-                            }.buttonStyle(.borderless).help("Remove from this game").coachOnly()
+                            .font(.jagBody(11.5, weight: .bold)).foregroundStyle(Color.jagMute).frame(height: headHeight)
+                            Divider()
+                            ForEach(lines, id: \.pid) { l in
+                                GridRow {
+                                    ForEach(Box.keys, id: \.self) { k in
+                                        if hub.role.isCoach {
+                                            TextField("0", value: stat(l.pid, k), format: .number)
+                                                .multilineTextAlignment(.trailing).textFieldStyle(.roundedBorder).frame(width: 44)
+                                        } else {
+                                            Text("\(Box.n(box[l.pid] ?? [:], k))").monospacedDigit().frame(width: 44)
+                                        }
+                                    }
+                                    Text("\(Box.pts(box[l.pid] ?? [:]))").bold().monospacedDigit().foregroundStyle(Color.jagPink).frame(width: 40)
+                                    Button { hub.update(path) { g in var b = g["box"]?.object ?? [:]; b[l.pid] = nil; g["box"] = .object(b) } } label: {
+                                        Image(systemName: "minus.circle")
+                                    }.buttonStyle(.borderless).help("Remove from this game").coachOnly()
+                                }
+                                .frame(height: rowHeight)
+                            }
+                            Divider()
+                            GridRow {
+                                ForEach(Box.keys, id: \.self) { k in Text("\(box.values.reduce(0) { $0 + Box.n($1, k) })").frame(width: 44) }
+                                Text("\(box.values.reduce(0) { $0 + Box.pts($1) })").bold().foregroundStyle(Color.jagPink).frame(width: 40)
+                                Text("")
+                            }.monospacedDigit().frame(height: headHeight)
                         }
+                        .padding(.bottom, 10)   // room for the scroll bar
                     }
-                    Divider()
-                    GridRow {
-                        Text("Team").bold()
-                        ForEach(Box.keys, id: \.self) { k in Text("\(box.values.reduce(0) { $0 + Box.n($1, k) })").frame(width: 44) }
-                        Text("\(box.values.reduce(0) { $0 + Box.pts($1) })").bold().foregroundStyle(Color.jagPink).frame(width: 40)
-                        Text("")
-                    }.monospacedDigit()
                 }
                 HStack {
                     Menu("Add Player") {
@@ -567,6 +575,30 @@ struct BoxScoreEditor: View {
             .fitScreenWidth()
         }
         .sheet(isPresented: $details) { GameEditor(doc: hub.doc(path)) }
+    }
+
+    // Both halves of the table use these heights, so each name lines up with its stats.
+    private let headHeight: CGFloat = 20
+    private var rowHeight: CGFloat {
+        #if os(iOS)
+        hub.role.isCoach ? 34 : 22
+        #else
+        22
+        #endif
+    }
+
+    private var nameColumn: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Player").font(.jagBody(11.5, weight: .bold)).foregroundStyle(Color.jagMute).frame(height: headHeight)
+            Divider()
+            ForEach(lines, id: \.pid) { l in
+                Text((l.num.isEmpty ? "" : "#\(l.num) ") + l.name).lineLimit(1).frame(height: rowHeight)
+            }
+            Divider()
+            Text("Team").bold().frame(height: headHeight)
+        }
+        .frame(width: compact ? 132 : nil, alignment: .leading).frame(minWidth: 130, alignment: .leading)
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     func scoreStepper(_ label: String, _ key: String) -> some View {
