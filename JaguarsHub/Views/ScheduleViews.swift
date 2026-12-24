@@ -254,7 +254,7 @@ struct EventEditor: View {
             DatePicker("Starts", selection: timeField($d, "start"), displayedComponents: .hourAndMinute)
             DatePicker("Ends", selection: timeField($d, "end"), displayedComponents: .hourAndMinute)
             TextField("Location", text: field($d, "location"))
-            TextField("Team (e.g. 16U)", text: field($d, "team"))
+            TeamPicker(team: field($d, "team"))
             if !["Practice", "Team event"].contains(d["type"]?.str ?? "") {
                 TextField("Opponent", text: field($d, "opp"))
                 Picker("Site", selection: field($d, "site")) { ForEach(["Home", "Away", "Neutral"], id: \.self) { Text($0).tag($0) } }

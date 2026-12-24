@@ -207,6 +207,46 @@ final class HubStore: ObservableObject {
     var players: [Doc] { list("players").sorted { $0["name"].str.localizedCaseInsensitiveCompare($1["name"].str) == .orderedAscending } }
     func playerName(_ pid: String) -> String { docs["players/" + pid]?["name"]?.string ?? "" }
 
+    // MARK: Teams
+
+    /// Teams that are always there. The ones the coach adds are saved as `teams/<key>`.
+    static let builtInTeams = ["16U", "Post Grad"]
+
+    /// "Post Grad", "post-grad" and "PostGrad" are the same team.
+    nonisolated static func teamKey(_ name: String) -> String {
+        let key = name.lowercased().filter { $0.isLetter || $0.isNumber }
+        return key.isEmpty ? name.trimmingCharacters(in: .whitespaces) : key
+    }
+
+    /// Built-in teams, then the coach's, then any other team these players are on.
+    func teams(of players: [Doc]) -> [String] {
+        var seen = Set<String>()
+        let added = list("teams").map { $0["name"].str }.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        let used = players.map { $0["team"].str }.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        return (Self.builtInTeams + added + used).filter { !$0.isEmpty && seen.insert(Self.teamKey($0)).inserted }
+    }
+
+    /// The listed spelling of a team name, or the name itself when it isn't on the list.
+    func teamName(_ name: String) -> String {
+        teams(of: players).first { Self.teamKey($0) == Self.teamKey(name) } ?? name
+    }
+
+    /// Adds a team and returns its name. A team that already exists is returned instead of added twice.
+    func addTeam(_ name: String) -> String? {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard role.isCoach, !name.isEmpty, Self.teamKey(name) != "all" else { return nil }
+        if let known = teams(of: players).first(where: { Self.teamKey($0) == Self.teamKey(name) }) { return known }
+        add("teams", ["name": .string(name)])
+        return name
+    }
+
+    /// The record of a team the coach added, if nobody is on it. Only those can be removed.
+    func removableTeam(_ name: String) -> Doc? {
+        let key = Self.teamKey(name)
+        guard !players.contains(where: { Self.teamKey($0["team"].str) == key }) else { return nil }
+        return list("teams").first { Self.teamKey($0["name"].str) == key }
+    }
+
     // MARK: Writing (coach)
 
     func save(_ path: String, _ data: JSON?) {

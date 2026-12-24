@@ -15,7 +15,7 @@ create policy "Anyone can read team data"
   to anon, authenticated
   using (
     split_part(path, '/', 1) in ('schedule', 'reminders', 'games', 'hsstats',
-      'gallery', 'videos', 'highlights', 'news', 'announcements')
+      'gallery', 'videos', 'highlights', 'news', 'announcements', 'teams')
     or (split_part(path, '/', 1) = 'players' and coalesce(data->>'dob', '') = '')
   );
 commit;
