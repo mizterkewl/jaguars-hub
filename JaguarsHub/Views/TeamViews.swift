@@ -416,7 +416,7 @@ struct GamesView: View {
     var body: some View {
         HSplitView {
             List(selection: $selection) {
-                if games.isEmpty { Text("No games yet. Add one with +.").foregroundStyle(Color.jagMute) }
+                if games.isEmpty { Text(hub.role.isCoach ? "No games yet. Add one with +." : "No games yet.").foregroundStyle(Color.jagMute) }
                 ForEach(games) { g in
                     let us = g["us"].int, them = g["them"].int
                     VStack(alignment: .leading, spacing: 3) {
@@ -438,7 +438,7 @@ struct GamesView: View {
             .macFrame(minWidth: 240, idealWidth: 280, maxWidth: 360)
             Group {
                 if let s = selection, hub.docs[s] != nil { BoxScoreEditor(path: s).id(s) }
-                else { EmptyState(icon: "sportscourt", title: "Pick a game", message: "Select a game to see or enter its box score.") }
+                else { EmptyState(icon: "sportscourt", title: "Pick a game", message: hub.role.isCoach ? "Select a game to see or enter its box score." : "Select a game to see its box score.") }
             }
             .macFrame(minWidth: 520, maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -509,7 +509,7 @@ struct BoxScoreEditor: View {
                 if game["live"]?.bool == true {
                     HStack {
                         Label("This game was scored live in the old app.", systemImage: "dot.radiowaves.left.and.right")
-                        Button("Mark Final") { hub.update(path) { $0["live"] = false } }
+                        Button("Mark Final") { hub.update(path) { $0["live"] = false } }.coachOnly()
                     }.font(.jagBody(13)).foregroundStyle(Color.jagMute)
                 }
                 Grid(alignment: .trailing, horizontalSpacing: 6, verticalSpacing: 6) {
@@ -525,13 +525,17 @@ struct BoxScoreEditor: View {
                         GridRow {
                             Text((l.num.isEmpty ? "" : "#\(l.num) ") + l.name).lineLimit(1).frame(minWidth: 130, alignment: .leading)
                             ForEach(Box.keys, id: \.self) { k in
-                                TextField("0", value: stat(l.pid, k), format: .number)
-                                    .multilineTextAlignment(.trailing).textFieldStyle(.roundedBorder).frame(width: 44)
+                                if hub.role.isCoach {
+                                    TextField("0", value: stat(l.pid, k), format: .number)
+                                        .multilineTextAlignment(.trailing).textFieldStyle(.roundedBorder).frame(width: 44)
+                                } else {
+                                    Text("\(Box.n(box[l.pid] ?? [:], k))").monospacedDigit().frame(width: 44)
+                                }
                             }
                             Text("\(Box.pts(box[l.pid] ?? [:]))").bold().monospacedDigit().foregroundStyle(Color.jagPink).frame(width: 40)
                             Button { hub.update(path) { g in var b = g["box"]?.object ?? [:]; b[l.pid] = nil; g["box"] = .object(b) } } label: {
                                 Image(systemName: "minus.circle")
-                            }.buttonStyle(.borderless).help("Remove from this game")
+                            }.buttonStyle(.borderless).help("Remove from this game").coachOnly()
                         }
                     }
                     Divider()
@@ -557,6 +561,7 @@ struct BoxScoreEditor: View {
                     Spacer()
                     Button("Game Details…") { details = true }
                 }
+                .coachOnly()
             }
             .padding(20)
             .fitScreenWidth()
@@ -567,9 +572,15 @@ struct BoxScoreEditor: View {
     func scoreStepper(_ label: String, _ key: String) -> some View {
         VStack {
             Text(label).font(.jagBody(12)).foregroundStyle(Color.jagMute).lineLimit(1)
-            TextField("0", value: Binding(get: { game[key]?.int ?? 0 }, set: { v in hub.update(path) { $0[key] = .n(max(0, v)) } }), format: .number)
-                .font(.system(size: 34, weight: .bold, design: .rounded)).multilineTextAlignment(.center)
-                .textFieldStyle(.plain).frame(width: 80)
+            Group {
+                if hub.role.isCoach {
+                    TextField("0", value: Binding(get: { game[key]?.int ?? 0 }, set: { v in hub.update(path) { $0[key] = .n(max(0, v)) } }), format: .number)
+                        .textFieldStyle(.plain)
+                } else {
+                    Text("\(game[key]?.int ?? 0)")
+                }
+            }
+            .font(.system(size: 34, weight: .bold, design: .rounded)).multilineTextAlignment(.center).frame(width: 80)
         }
     }
 
