@@ -99,7 +99,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 33;
+				CURRENT_PROJECT_VERSION = 34;
 				ENABLE_HARDENED_RUNTIME = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "Jaguars Hub";
@@ -108,7 +108,7 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.sports";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "© 2026 Jaguars Academy Elite Inc.";
 				LD_RUNPATH_SEARCH_PATHS = ( "$(inherited)", "@executable_path/../Frameworks", );
-				MARKETING_VERSION = 3.16.1;
+				MARKETING_VERSION = 3.16.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.jaguarshq.teamhub;
 				PRODUCT_NAME = "Jaguars Hub";
 				SWIFT_EMIT_LOC_STRINGS = NO;
@@ -133,7 +133,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 33;
+				CURRENT_PROJECT_VERSION = 34;
 				ENABLE_HARDENED_RUNTIME = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "Jaguars Hub";
@@ -142,7 +142,7 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.sports";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "© 2026 Jaguars Academy Elite Inc.";
 				LD_RUNPATH_SEARCH_PATHS = ( "$(inherited)", "@executable_path/../Frameworks", );
-				MARKETING_VERSION = 3.16.1;
+				MARKETING_VERSION = 3.16.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.jaguarshq.teamhub;
 				PRODUCT_NAME = "Jaguars Hub";
 				SWIFT_EMIT_LOC_STRINGS = NO;
