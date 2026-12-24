@@ -1,6 +1,24 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+private let postGrad = "Jaguars Post-Grad"
+
+struct TeamField: View {
+    @Binding var team: String
+
+    var body: some View {
+        LabeledContent("Team") {
+            TextField("Team", text: $team, prompt: Text("e.g. 16U"))
+                .multilineTextAlignment(.trailing).labelsHidden()
+            Menu("Choose team") {
+                Button("16U") { team = "16U" }
+                Button(postGrad) { team = postGrad }
+            }
+            .fixedSize()
+        }
+    }
+}
+
 // MARK: Roster
 
 struct RosterView: View {
@@ -19,7 +37,7 @@ struct RosterView: View {
                                                    ("Forwards", "figure.run", .jagCyan), ("Centers", "figure.stand", .jagGold)]
     static let sorts = ["Name", "Number", "Class", "HS points", "Height"]
 
-    var teams: [String] { ["All"] + Set(hub.players.filter { showInactive || $0["active"].bool }.map { $0["team"].str }.filter { !$0.isEmpty }).sorted() }
+    var teams: [String] { ["All"] + Set(hub.players.filter { showInactive || $0["active"].bool }.map { $0["team"].str }.filter { !$0.isEmpty }).union([postGrad]).sorted() }
 
     func inGroup(_ p: Doc) -> Bool {
         let pos = p["pos"].str.uppercased()
@@ -53,8 +71,9 @@ struct RosterView: View {
                 VideoHighlightsSection()
                 filters(count: shown.count)
                 if shown.isEmpty {
-                    EmptyState(icon: "person.3", title: hub.players.isEmpty ? "No players" : "No matches",
-                               message: hub.players.isEmpty ? "Add players with the + button." : "Try another team, position or search.")
+                    let emptyTeam = team == postGrad && !hub.players.contains { $0["team"].str == postGrad }
+                    EmptyState(icon: "person.3", title: emptyTeam ? "Jaguars Post-Grad" : hub.players.isEmpty ? "No players" : "No matches",
+                               message: emptyTeam ? "No players have been added to this team yet." : hub.players.isEmpty ? "Add players with the + button." : "Try another team, position or search.")
                         .frame(height: 320)
                 } else {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: compact ? 158 : 230), spacing: compact ? 12 : 18)], spacing: compact ? 12 : 18) {
@@ -85,7 +104,7 @@ struct RosterView: View {
             Toggle("Show inactive", isOn: $showInactive).checkboxToggle()
             Button { adding = true } label: { Label("Add Player", systemImage: "plus") }.keyboardShortcut("n").coachOnly()
         }
-        .sheet(isPresented: $adding) { PlayerEditor(doc: nil) }
+        .sheet(isPresented: $adding) { PlayerEditor(initialTeam: team == "All" ? "16U" : team, doc: nil) }
         .sheet(item: $editing) { PlayerEditor(doc: $0) }
         .confirmDelete("this player", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
             if let d = deleting { hub.deletePlayer(d) }
@@ -100,7 +119,7 @@ struct RosterView: View {
         let tallest = active.max { RosterStats.inches($0["ht"].str) < RosterStats.inches($1["ht"].str) }
         return TileRow(spacing: 12, compactColumns: 2) {
             summaryTile("Active players", "\(active.count)", "person.3.fill", .jagPink, nil)
-            summaryTile("Teams", "\(Set(active.map { $0["team"].str }.filter { !$0.isEmpty }).count)", "flag.fill", .jagCyan, nil)
+            summaryTile("Teams", "\(Set(active.map { $0["team"].str }.filter { !$0.isEmpty }).union([postGrad]).count)", "flag.fill", .jagCyan, nil)
             summaryTile(compact ? "HS scorer" : "Top HS scorer", leader.map { "\(firstName($0.0)) · \(String(format: "%.1f", $0.1.ppg))" } ?? "—",
                         "flame.fill", .jagGold, leader?.0)
             summaryTile("Tallest", tallest.map { "\(firstName($0)) · \($0["ht"].str)" } ?? "—", "ruler.fill", .jagGreen, tallest)
@@ -151,7 +170,7 @@ struct RosterView: View {
                 }
                 .menuStyle(.button).buttonStyle(.plain).fixedSize()
             }
-            if teams.count > 2 {
+            if teams.count > 1 {
                 FlowRow(spacing: 8) {
                     ForEach(teams, id: \.self) { t in chip(t == "All" ? "All teams" : t, "flag.fill", .jagBlue, on: team == t) { team = t } }
                 }
@@ -296,6 +315,7 @@ struct RosterCard: View {
 }
 
 struct PlayerEditor: View {
+    var initialTeam = "16U"
     @EnvironmentObject var hub: HubStore
     let doc: Doc?
     @State private var d: JSON = [:]
@@ -322,7 +342,10 @@ struct PlayerEditor: View {
             labeled("Position", "e.g. PG, G/F", "pos")
             labeled("Height", "e.g. 6'1", "ht")
             labeled("Weight (lb)", "e.g. 165", "wt")
-            labeled("Team", "e.g. 16U", "team")
+            TeamField(team: field($d, "team"))
+                .onChange(of: d["team"]?.str) { value in
+                    if value == postGrad { d["lvl"] = "Post-Grad" }
+                }
             labeled("Class (grad year)", "e.g. 2029", "grad")
             Toggle("Birth date known", isOn: Binding(get: { !(d["dob"]?.str ?? "").isEmpty },
                                                      set: { d["dob"] = .string($0 ? Dates.iso.string(from: Calendar.current.date(byAdding: .year, value: -15, to: Date()) ?? Date()) : "") }))
@@ -331,7 +354,7 @@ struct PlayerEditor: View {
                 if !PlayerProfileView.age(d["dob"]?.str ?? "").isEmpty { LabeledContent("Age", value: PlayerProfileView.age(d["dob"]?.str ?? "")) }
             }
             labeled("School", "High school name", "school")
-            Picker("Level", selection: field($d, "lvl")) { ForEach(["High school", "Middle school"], id: \.self) { Text($0).tag($0) } }
+            Picker("Level", selection: field($d, "lvl")) { ForEach(["High school", "Middle school", "Post-Grad"], id: \.self) { Text($0).tag($0) } }
             Toggle("Active", isOn: boolField($d, "active"))
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.image]) { r in
@@ -346,8 +369,8 @@ struct PlayerEditor: View {
             }
         }
         .onAppear {
-            d = doc?.data ?? ["name": "", "num": "", "pos": "", "ht": "", "wt": "", "team": "16U", "grad": "", "school": "",
-                              "lvl": "High school", "photo": "", "active": true]
+            d = doc?.data ?? ["name": "", "num": "", "pos": "", "ht": "", "wt": "", "team": .string(initialTeam), "grad": "", "school": "",
+                              "lvl": .string(initialTeam == postGrad ? "Post-Grad" : "High school"), "photo": "", "active": true]
             if let doc { d["dob"] = .string(hub.birthDate(doc.key)) }
         }
     }
@@ -431,7 +454,7 @@ struct GameEditor: View {
         }) {
             TextField("Opponent", text: field($d, "opp"))
             DatePicker("Date", selection: dateField($d, "date"), displayedComponents: .date)
-            TextField("Team (e.g. 16U)", text: field($d, "label"))
+            TeamField(team: field($d, "label"))
             Picker("Site", selection: field($d, "site")) { ForEach(["Home", "Away", "Neutral"], id: \.self) { Text($0).tag($0) } }
             TextField("Event or tournament", text: field($d, "event"))
             Picker("Played for", selection: field($d, "ctx")) { ForEach(["Jaguars", "High school"], id: \.self) { Text($0).tag($0) } }
