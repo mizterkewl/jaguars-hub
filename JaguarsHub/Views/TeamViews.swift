@@ -3,7 +3,22 @@ import UniformTypeIdentifiers
 
 private let postGrad = "Jaguars Post-Grad"
 
+extension HubStore {
+    func rosterTeams(includeInactive: Bool) -> Set<String> {
+        var names: Set<String> = [postGrad]
+        if role.isCoach {
+            for doc in list("teams") { names.insert(doc["name"].str) }
+        }
+        for player in players where includeInactive || player["active"].bool {
+            names.insert(player["team"].str)
+        }
+        names.remove("")
+        return names
+    }
+}
+
 struct TeamField: View {
+    @EnvironmentObject var hub: HubStore
     @Binding var team: String
 
     var body: some View {
@@ -11,8 +26,9 @@ struct TeamField: View {
             TextField("Team", text: $team, prompt: Text("e.g. 16U"))
                 .multilineTextAlignment(.trailing).labelsHidden()
             Menu("Choose team") {
-                Button("16U") { team = "16U" }
-                Button(postGrad) { team = postGrad }
+                ForEach(hub.rosterTeams(includeInactive: true).union(["16U"]).sorted(), id: \.self) { name in
+                    Button(name) { team = name }
+                }
             }
             .fixedSize()
         }
@@ -37,7 +53,15 @@ struct RosterView: View {
                                                    ("Forwards", "figure.run", .jagCyan), ("Centers", "figure.stand", .jagGold)]
     static let sorts = ["Name", "Number", "Class", "HS points", "Height"]
 
-    var teams: [String] { ["All"] + Set(hub.players.filter { showInactive || $0["active"].bool }.map { $0["team"].str }.filter { !$0.isEmpty }).union([postGrad]).sorted() }
+    @State private var addingTeam = false
+    @State private var newTeam = ""
+    var teams: [String] { ["All"] + hub.rosterTeams(includeInactive: showInactive).sorted() }
+    var cleanName: String { newTeam.trimmingCharacters(in: .whitespacesAndNewlines) }
+    var canCreateTeam: Bool {
+        let name = cleanName
+        return !name.isEmpty && name.lowercased() != "all" &&
+            !hub.rosterTeams(includeInactive: true).contains { $0.localizedCaseInsensitiveCompare(name) == .orderedSame }
+    }
 
     func inGroup(_ p: Doc) -> Bool {
         let pos = p["pos"].str.uppercased()
@@ -71,8 +95,8 @@ struct RosterView: View {
                 VideoHighlightsSection()
                 filters(count: shown.count)
                 if shown.isEmpty {
-                    let emptyTeam = team == postGrad && !hub.players.contains { $0["team"].str == postGrad }
-                    EmptyState(icon: "person.3", title: emptyTeam ? "Jaguars Post-Grad" : hub.players.isEmpty ? "No players" : "No matches",
+                    let emptyTeam = team != "All" && !hub.players.contains { $0["team"].str == team }
+                    EmptyState(icon: "person.3", title: emptyTeam ? team : hub.players.isEmpty ? "No players" : "No matches",
                                message: emptyTeam ? "No players have been added to this team yet." : hub.players.isEmpty ? "Add players with the + button." : "Try another team, position or search.")
                         .frame(height: 320)
                 } else {
@@ -119,7 +143,7 @@ struct RosterView: View {
         let tallest = active.max { RosterStats.inches($0["ht"].str) < RosterStats.inches($1["ht"].str) }
         return TileRow(spacing: 12, compactColumns: 2) {
             summaryTile("Active players", "\(active.count)", "person.3.fill", .jagPink, nil)
-            summaryTile("Teams", "\(Set(active.map { $0["team"].str }.filter { !$0.isEmpty }).union([postGrad]).count)", "flag.fill", .jagCyan, nil)
+            summaryTile("Teams", "\(hub.rosterTeams(includeInactive: false).count)", "flag.fill", .jagCyan, nil)
             summaryTile(compact ? "HS scorer" : "Top HS scorer", leader.map { "\(firstName($0.0)) · \(String(format: "%.1f", $0.1.ppg))" } ?? "—",
                         "flame.fill", .jagGold, leader?.0)
             summaryTile("Tallest", tallest.map { "\(firstName($0)) · \($0["ht"].str)" } ?? "—", "ruler.fill", .jagGreen, tallest)
@@ -169,6 +193,26 @@ struct RosterView: View {
                         .overlay(Capsule().stroke(Theme.line))
                 }
                 .menuStyle(.button).buttonStyle(.plain).fixedSize()
+            }
+            if hub.role.isCoach {
+                Button { newTeam = ""; addingTeam = true } label: {
+                    Label("Add Team", systemImage: "plus.circle")
+                }
+                .buttonStyle(.bordered)
+                .alert("Add Team", isPresented: $addingTeam) {
+                    TextField("Team name", text: $newTeam)
+                    Button("Cancel", role: .cancel) {}
+                    Button("Create") {
+                        guard canCreateTeam else { return }
+                        let name = cleanName
+                        hub.add("teams", ["name": .string(name)])
+                        team = name
+                        search = ""
+                        group = "All"
+                    }.disabled(!canCreateTeam)
+                } message: {
+                    Text("Enter a unique team name. You can add players later.")
+                }
             }
             if teams.count > 1 {
                 FlowRow(spacing: 8) {
