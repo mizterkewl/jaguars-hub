@@ -233,7 +233,7 @@ struct HSSeasonRow: View {
                 Spacer()
                 if let src = l["src"]?.str, !src.isEmpty { Tag(text: src.uppercased(), color: src == "manual" ? .jagMute : .jagBlue) }
                 Button { onEdit() } label: { Image(systemName: "pencil") }
-                    .buttonStyle(.plain).foregroundStyle(Color.jagMute).help("Edit \(season)")
+                    .buttonStyle(.plain).foregroundStyle(Color.jagMute).help("Edit \(season)").coachOnly()
             }
             HStack(spacing: 0) {
                 stat("GP", "\(gp)")

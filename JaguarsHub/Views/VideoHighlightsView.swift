@@ -49,7 +49,9 @@ struct VideoHighlightsSection: View {
                     }
                 }
             }
-            if videos.isEmpty {
+            if videos.isEmpty && !hub.role.isCoach {
+                Text("No videos yet.").font(.jagBody(13)).foregroundStyle(Color.jagMute)
+            } else if videos.isEmpty {
                 emptyCard
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -78,7 +80,8 @@ struct VideoHighlightsSection: View {
                     }
                     .padding(.vertical, 10).padding(.horizontal, 2)
                 }
-                Text(Platform.isMac ? "Click a video to play it · right-click to edit · trash button to delete" : "Tap a video to play it · press and hold to edit · trash button to delete")
+                Text((Platform.isMac ? "Click a video to play it" : "Tap a video to play it")
+                     + (hub.role.isCoach ? (Platform.isMac ? " · right-click to edit" : " · press and hold to edit") + " · trash button to delete" : ""))
                     .font(.jagBody(11.5)).foregroundStyle(Color.jagMute)
             }
         }
@@ -87,7 +90,7 @@ struct VideoHighlightsSection: View {
                                    startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 22))
         .background(Theme.card, in: RoundedRectangle(cornerRadius: 22))
         .overlay(RoundedRectangle(cornerRadius: 22).stroke(Color.jagPink.opacity(0.3)))
-        .sheet(item: $playing) { v in VideoPlayerSheet(v: v) { remove(v) } }
+        .sheet(item: $playing) { v in VideoPlayerSheet(v: v, onDelete: hub.role.isCoach ? { remove(v) } : nil) }
         .sheet(isPresented: $adding) { VideoEditor(doc: nil, pid: pid) }
         .sheet(item: $editing) { VideoEditor(doc: $0, pid: pid) }
         .confirmationDialog("Delete this video?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),

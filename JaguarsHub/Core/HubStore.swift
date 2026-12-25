@@ -2,27 +2,28 @@ import Foundation
 import SwiftUI
 
 enum Role: String, Codable {
-    case unknown, signedOut, pending, player, coach
+    case unknown, signedOut, coach
     var isCoach: Bool { self == .coach }
-    var isMember: Bool { self == .coach || self == .player }
 }
 
-/// Team data (anyone can read the public part, only the coach can read the rest or change it), the playbook (coach and approved players) and the sign-in state.
+/// Team data (anyone can read the public part, only the coach can read the rest or change it) and the coach's sign-in state.
 @MainActor
 final class HubStore: ObservableObject {
     @Published private(set) var role: Role = .unknown
     @Published private(set) var docs: [String: JSON] = [:]
-    @Published private(set) var plays: [String: JSON] = [:]
     @Published private(set) var syncText = ""
     @Published private(set) var lastSync: Date?
     @Published var errorText: String?
     @Published private(set) var email = ""
     @Published private(set) var userID = ""
+    /// Signed in with the demo account (App Review): the coach's tools with sample families. Edits stay in memory
+    /// on this device, and nothing is written to the server or to the saved copy.
+    @Published private(set) var demo = false
+    private var demoEdits: [String: JSON] = [:]        // path -> data (.null = delete)
 
     private var pending: [String: JSON] = [:]          // path -> data (.null = delete), not yet on the server
     private var timer: Timer?
     private let docsURL = AppPaths.dir.appendingPathComponent("team-data.json")
-    private let playsURL = AppPaths.dir.appendingPathComponent("playbook.json")
     private let roleURL = AppPaths.dir.appendingPathComponent("role.txt")
 
     init() {
@@ -42,17 +43,15 @@ final class HubStore: ObservableObject {
                   let o = try? dec.decode([String: JSON].self, from: d) {
             docs = o["docs"]?.object ?? [:]            // carried over from the previous app
         }
-        if let d = try? Data(contentsOf: playsURL), let p = try? dec.decode([String: JSON].self, from: d) { plays = p }
+        // The Playbook was removed in 3.16.9; clear the copy earlier versions saved here.
+        try? FileManager.default.removeItem(at: AppPaths.dir.appendingPathComponent("playbook.json"))
         if let r = try? String(contentsOf: roleURL, encoding: .utf8), let v = Role(rawValue: r) { role = (v == .unknown ? .signedOut : v) }
     }
 
     private func saveDocs() {
+        guard !demo else { return }
         let c = Cache(docs: docs, pending: pending), url = docsURL
         Task.detached { if let d = try? JSONEncoder().encode(c) { try? d.write(to: url, options: .atomic) } }
-    }
-    private func savePlays() {
-        let p = plays, url = playsURL
-        Task.detached { if let d = try? JSONEncoder().encode(p) { try? d.write(to: url, options: .atomic) } }
     }
     private func setRole(_ r: Role) {
         role = r
@@ -70,6 +69,8 @@ final class HubStore: ObservableObject {
             if let i = a.firstIndex(of: "-section"), i + 1 < a.count, let s = Section(rawValue: a[i + 1]) { Navigator.shared.section = s }
             return
         }
+        // Test aid: the demo account's view without signing in. Debug builds only.
+        if CommandLine.arguments.contains("-demoPreview") { await startDemo(); return }
         #endif
         if await Supabase.shared.hasSession {
             await determineRole()
@@ -83,11 +84,13 @@ final class HubStore: ObservableObject {
     func determineRole() async {
         do {
             try await Supabase.shared.refresh()
-            let r = try await Supabase.shared.rpc("my_role").string ?? "pending"
+            let r = try await Supabase.shared.rpc("my_role").string ?? ""
+            // Accounts approved on the server without being the coach's are for the demo. Any other goes back to browsing.
+            if r == "player" { await startDemo(); return }
+            guard r == Role.coach.rawValue else { await signOut(); return }
             email = await Supabase.shared.session?.email ?? ""
             userID = await Supabase.shared.userID ?? ""
-            setRole(Role(rawValue: r) ?? .pending)
-            if role.isMember { _ = try? await Supabase.shared.rpc("hub_register") }
+            setRole(.coach)
             await sync()
             startTimer()
         } catch {
@@ -95,34 +98,36 @@ final class HubStore: ObservableObject {
             if !(await Supabase.shared.hasSession) { setRole(.signedOut); await sync(); startTimer(); return }
             email = await Supabase.shared.session?.email ?? ""
             userID = await Supabase.shared.userID ?? ""
-            if role == .unknown || role == .signedOut { setRole(.pending) }
+            if role == .unknown { setRole(.signedOut) }
             syncText = "Offline. Showing the saved copy."
             startTimer()
         }
     }
 
+    private func startDemo() async {
+        await Supabase.shared.setReadOnly(true)
+        demo = true
+        email = await Supabase.shared.session?.email ?? ""
+        userID = await Supabase.shared.userID ?? ""
+        docs = Self.publicDocs(docs).merging(DemoData.docs) { $1 }
+        role = .coach
+        // Not saved as "coach": the next launch asks the server again before showing any coach tools.
+        try? Role.signedOut.rawValue.write(to: roleURL, atomically: true, encoding: .utf8)
+        await sync()
+        startTimer()
+    }
+
     func signIn(email: String, password: String) async throws {
         try await Supabase.shared.signIn(email: email, password: password)
         await determineRole()
-    }
-
-    func signUp(name: String, email: String, password: String) async throws -> Bool {
-        let signedIn = try await Supabase.shared.signUp(name: name, email: email, password: password)
-        if signedIn { await determineRole() }
-        return signedIn
-    }
-
-    /// Permanently removes this person's account, name and messages from the server, then signs out here.
-    func deleteAccount() async throws {
-        guard !role.isCoach else { throw SupabaseError(message: "The coach account can't be deleted in the app.") }
-        try await Supabase.shared.rpc("hub_delete_my_account")
-        await signOut()
+        if !(await Supabase.shared.hasSession) { throw SupabaseError(message: "Only the coach can sign in. You can see the team pages without an account.") }
     }
 
     func signOut() async {
         timer?.invalidate(); timer = nil
         await Supabase.shared.signOut()
-        plays = [:]; savePlays()
+        if demo { demo = false; demoEdits = [:]; docs = [:]; loadCache() }   // back to the copy saved before the demo
+        await Supabase.shared.setReadOnly(false)
         docs = Self.publicDocs(docs); saveDocs()
         email = ""; userID = ""
         setRole(.signedOut)
@@ -145,11 +150,14 @@ final class HubStore: ObservableObject {
         syncing = true; defer { syncing = false }
         if !quiet { syncText = "Syncing…" }
         do {
-            if role.isCoach { await flushPending() }
+            if role.isCoach && !demo { await flushPending() }
             let rows = try await Supabase.shared.selectAll("hub_docs", columns: "path,data")
             var next: [String: JSON] = [:]
             for r in rows { if let p = r["path"]?.string { next[p] = r["data"] ?? .null } }
-            if role.isCoach {
+            if demo {
+                next = Self.publicDocs(rows.isEmpty ? docs : next).merging(DemoData.docs) { $1 }
+                for (p, v) in demoEdits { next[p] = v.isNull ? nil : v }
+            } else if role.isCoach {
                 if rows.isEmpty && !docs.isEmpty {
                     // First native sign-in on a fresh project: this Mac seeds the server.
                     for (p, v) in docs { pending[p] = v }
@@ -164,23 +172,16 @@ final class HubStore: ObservableObject {
             if !role.isCoach { next = Self.publicDocs(next) }
             if next != docs { docs = next }
             saveDocs()
-            if role.isCoach { moveBirthDates() }
-            if role.isCoach { await postSiteNews() }
-            if role.isMember {
-                let pb = try await Supabase.shared.selectAll("hub_playbook", columns: "id,data")
-                var np: [String: JSON] = [:]
-                for r in pb { if let id = r["id"]?.string { np[id] = r["data"] ?? .null } }
-                if np != plays { plays = np; savePlays() }
-            } else if !plays.isEmpty { plays = [:]; savePlays() }
+            if role.isCoach && !demo { moveBirthDates(); await postSiteNews() }
             lastSync = Date()
-            syncText = pending.isEmpty ? "" : "\(pending.count) change(s) waiting to upload"
+            syncText = pending.isEmpty || demo ? "" : "\(pending.count) change(s) waiting to upload"
         } catch {
-            syncText = "Offline. Changes are saved on this Mac."
+            syncText = demo ? "Offline. Showing the saved copy." : "Offline. Changes are saved on this Mac."
         }
     }
 
     private func flushPending() async {
-        guard !pending.isEmpty else { return }
+        guard !demo, !pending.isEmpty else { return }
         let ups = pending.filter { !$0.value.isNull }, dels = pending.filter { $0.value.isNull }.map(\.key)
         do {
             let stamp = JSON.string(ISO8601DateFormatter().string(from: Date()))
@@ -260,6 +261,7 @@ final class HubStore: ObservableObject {
         // Visitors and players browse read-only: their edits are simply not kept (the server refuses them too).
         guard role.isCoach else { return }
         docs[path] = data
+        if demo { demoEdits[path] = data ?? .null; return }
         pending[path] = data ?? .null
         saveDocs()
         flushTask?.cancel()
@@ -339,70 +341,5 @@ final class HubStore: ObservableObject {
     /// Uploads go in path order, so the private copy is stored before the public one is cleared.
     private func moveBirthDates() {
         for p in list("players") where !p["dob"].str.isEmpty { savePlayer(p.path, p.data) }
-    }
-
-    // MARK: Playbook
-
-    func savePlay(_ id: String, _ data: JSON) async throws {
-        guard role.isCoach else { throw SupabaseError(message: "Only the coach can edit plays.") }
-        try await Supabase.shared.upsert("hub_playbook", [["id": .string(id), "data": data,
-                                                            "updated_at": .string(ISO8601DateFormatter().string(from: Date()))]])
-        plays[id] = data; savePlays()
-    }
-
-    func deletePlay(_ id: String) async throws {
-        guard role.isCoach else { throw SupabaseError(message: "Only the coach can edit plays.") }
-        let files = Playbook.files(of: plays[id] ?? .null).compactMap { $0["id"]?.string }
-        try await Supabase.shared.delete("hub_playbook", column: "id", equals: id)
-        plays[id] = nil; savePlays()
-        for f in files { await MediaStore.shared.remove(f) }
-    }
-
-    // MARK: Player accounts
-
-    struct Signup: Identifiable, Hashable {
-        let id: String, name: String, email: String, role: String, created: Date?
-    }
-
-    func signups() async throws -> [Signup] {
-        let r = try await Supabase.shared.rpc("coach_signups")
-        return r.array.map {
-            Signup(id: $0["id"]?.str ?? "", name: $0["full_name"]?.string ?? "No name", email: $0["email"]?.str ?? "",
-                   role: $0["role"]?.str ?? "", created: Dates.parseISO($0["created_at"]?.str ?? ""))
-        }
-    }
-
-    struct Report: Identifiable, Hashable {
-        let id: String, body: String, sender: String, reporter: String, reason: String, created: Date?
-    }
-
-    /// Reported messages, newest first. `id` is the message's id.
-    func reports() async throws -> [Report] {
-        let r = try await Supabase.shared.rpc("coach_reports")
-        return r.array.map {
-            Report(id: $0["message_id"]?.str ?? "", body: $0["body"]?.str ?? "", sender: $0["sender"]?.str ?? "",
-                   reporter: $0["reporter"]?.str ?? "", reason: $0["reason"]?.str ?? "",
-                   created: Dates.parseISO($0["created_at"]?.str ?? ""))
-        }
-    }
-
-    func resolveReport(_ message: String, deleteMessage: Bool) async throws {
-        if deleteMessage { try await Supabase.shared.rpc("hub_delete_message", ["p_id": .string(message)]) }
-        try await Supabase.shared.rpc("coach_clear_report", ["p_message": .string(message)])
-    }
-
-    func setPlayer(_ uid: String, approve: Bool) async throws {
-        try await Supabase.shared.rpc("coach_set_player", ["uid": .string(uid), "approve": .bool(approve)])
-    }
-}
-
-enum Playbook {
-    static let categories = ["Offense", "Defense", "Inbounds", "Press break", "Special"]
-    static func files(of p: JSON) -> [JSON] {
-        var seen = Set<String>(), out: [JSON] = []
-        for f in (p["files"]?.array ?? []) + (p["media"].map { [$0] } ?? []) {
-            if let id = f["id"]?.string, !seen.contains(id) { seen.insert(id); out.append(f) }
-        }
-        return out
     }
 }

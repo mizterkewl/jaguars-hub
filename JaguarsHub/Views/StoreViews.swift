@@ -177,8 +177,8 @@ struct OrdersView: View {
                 }
             } else {
                 VStack(spacing: 0) {
-                    header
-                    ForEach(rs) { r in line(r); Divider().overlay(Theme.line) }
+                    if !compact { header }
+                    ForEach(rs) { r in if compact { compactLine(r) } else { line(r) }; Divider().overlay(Theme.line) }
                 }
             }
         }
@@ -194,6 +194,33 @@ struct OrdersView: View {
             Spacer().frame(width: 20)
         }
         .font(.jagKicker(8.5)).tracking(1.2).foregroundStyle(Color.jagMute).padding(.vertical, 8)
+    }
+
+    /// iPhone: the same details stacked, because the table's columns don't fit.
+    func compactLine(_ r: Row) -> some View {
+        let o = r.o
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(o["player"]?.str.isEmpty == false ? o["player"]!.str : "—").font(.jagBody(14.5, weight: .semibold))
+                Spacer()
+                Text(Store.money(total(o))).font(.jagNumber(17)).foregroundStyle(Color.jagGold)
+            }
+            Text("\(o["qty"]?.int ?? 1)× \(o["item"]?.str ?? "")").font(.jagBody(13.5))
+            if !detail(o).isEmpty { Text(detail(o)).font(.jagBody(12)).foregroundStyle(Color.jagMute) }
+            Text([o["parent"]?.str ?? "", o["phone"]?.str ?? "", o["email"]?.str ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
+                .font(.jagBody(12)).foregroundStyle(Color.jagMute).textSelection(.enabled)
+            HStack {
+                Text(Dates.ms(o["created"]).map { $0.formatted(.dateTime.month(.abbreviated).day()) } ?? "").font(.jagBody(12)).foregroundStyle(Color.jagMute)
+                Spacer()
+                Picker("Status", selection: Binding(get: { o["status"]?.str ?? "New" }, set: { setStatus(r, $0) })) {
+                    ForEach(Store.statuses, id: \.self) { Text($0).tag($0) }
+                }
+                .labelsHidden()
+                Button { deleting = r } label: { Image(systemName: "trash").frame(width: 34, height: 34).contentShape(Rectangle()) }
+                    .buttonStyle(.plain).foregroundStyle(Color.jagMute).accessibilityLabel("Delete order").coachOnly()
+            }
+        }
+        .padding(.vertical, 9)
     }
 
     func line(_ r: Row) -> some View {

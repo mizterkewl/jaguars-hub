@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import UniformTypeIdentifiers
 
@@ -20,13 +21,22 @@ actor MediaStore {
         FileManager.default.fileExists(atPath: localURL(id).path) ? localURL(id) : nil
     }
 
-    /// A playable file URL with an extension AVKit understands.
-    nonisolated func playableURL(_ id: String) -> URL? {
+    /// The saved video, ready to play. Files are saved without an extension, so AVFoundation is told the type.
+    nonisolated func videoAsset(_ id: String) -> AVURLAsset? {
         guard let src = cachedURL(id) else { return nil }
+        if #available(macOS 14, iOS 17, *) {
+            return AVURLAsset(url: src, options: [AVURLAssetOverrideMIMETypeKey: mimeType(id)])
+        }
+        // macOS 13 can't be told the type: give it a link that has an extension. Replace one left pointing
+        // somewhere else, because a broken link can't be opened or written over.
+        let fm = FileManager.default
         let ext = UTType(mimeType: mimeType(id))?.preferredFilenameExtension ?? "mp4"
-        let link = FileManager.default.temporaryDirectory.appendingPathComponent(id + "." + ext)
-        if !FileManager.default.fileExists(atPath: link.path) { try? FileManager.default.createSymbolicLink(at: link, withDestinationURL: src) }
-        return link
+        let link = fm.temporaryDirectory.appendingPathComponent(id + "." + ext)
+        if (try? fm.destinationOfSymbolicLink(atPath: link.path)) != src.path {
+            try? fm.removeItem(at: link)
+            try? fm.createSymbolicLink(at: link, withDestinationURL: src)
+        }
+        return AVURLAsset(url: link)
     }
 
     func file(_ id: String) async -> URL? {

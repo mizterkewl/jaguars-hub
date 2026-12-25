@@ -40,7 +40,7 @@ struct AnnouncementsSection: View {
             if shown.isEmpty {
                 HStack(spacing: 10) {
                     Image(systemName: "megaphone").foregroundStyle(Color.jagMute)
-                    Text("No announcements yet. Post one to put it front and center for the team.")
+                    Text(hub.role.isCoach ? "No announcements yet. Post one to put it front and center for the team." : "No announcements yet.")
                         .font(.jagBody(13.5)).foregroundStyle(Color.jagMute)
                 }
                 .padding(.vertical, 6)

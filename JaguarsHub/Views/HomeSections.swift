@@ -145,7 +145,7 @@ struct HighlightsSection: View {
             Button { adding = true } label: { Label("Add Highlight", systemImage: "plus") }.buttonStyle(.jag(.jagPink, compact: true)).coachOnly()
         } content: {
             if videos.isEmpty {
-                Text("No videos yet. Add a highlight or upload videos to the Gallery.").font(.jagBody(13.5)).foregroundStyle(Color.jagMute)
+                Text(hub.role.isCoach ? "No videos yet. Add a highlight or upload videos to the Gallery." : "No videos yet.").font(.jagBody(13.5)).foregroundStyle(Color.jagMute)
             } else {
                 ScrollView(.horizontal, showsIndicators: true) {
                     HStack(spacing: 14) {
@@ -359,7 +359,7 @@ struct CollegeSection: View {
                     }
                 }
                 column("Recruiting classes", .jagCyan) {
-                    if classes.isEmpty { empty("Add graduation years on the Roster.") }
+                    if classes.isEmpty { empty(hub.role.isCoach ? "Add graduation years on the Roster." : "No recruiting classes yet.") }
                     ForEach(classes, id: \.0) { year, kids in
                         VStack(alignment: .leading, spacing: 3) {
                             HStack {

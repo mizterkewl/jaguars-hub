@@ -41,9 +41,9 @@ struct MediaImage: View {
         image = nil; failed = false
         guard !id.isEmpty, let url = await MediaStore.shared.file(id) else { failed = true; return }
         let type = MediaStore.shared.mimeType(id)
-        if MediaKind.isVideo(type), let play = MediaStore.shared.playableURL(id) {
+        if MediaKind.isVideo(type), let video = MediaStore.shared.videoAsset(id) {
             isVideo = true
-            let gen = AVAssetImageGenerator(asset: AVURLAsset(url: play))
+            let gen = AVAssetImageGenerator(asset: video)
             gen.appliesPreferredTrackTransform = true
             gen.maximumSize = CGSize(width: 800, height: 800)
             if let cg = try? gen.copyCGImage(at: CMTime(seconds: 0.5, preferredTimescale: 600), actualTime: nil) {
@@ -97,8 +97,8 @@ struct MediaPlayerView: View {
         }
         .task(id: id) {
             _ = await MediaStore.shared.file(id)
-            if MediaKind.isVideo(MediaStore.shared.mimeType(id)), let u = MediaStore.shared.playableURL(id) {
-                player = AVPlayer(url: u); isVideo = true
+            if MediaKind.isVideo(MediaStore.shared.mimeType(id)), let video = MediaStore.shared.videoAsset(id) {
+                player = AVPlayer(playerItem: AVPlayerItem(asset: video)); isVideo = true
             } else { isVideo = false }
         }
     }

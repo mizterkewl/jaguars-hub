@@ -2,7 +2,6 @@ import SwiftUI
 
 struct RootView: View {
     @EnvironmentObject var hub: HubStore
-    @EnvironmentObject var inbox: InboxStore
     @EnvironmentObject var nav: Navigator
 
     var body: some View {
@@ -17,8 +16,8 @@ struct RootView: View {
                         ProgressView().controlSize(.small)
                     }
                 }
-            case .signedOut, .pending, .coach, .player:
-                // Everyone can browse the public sections; signing in adds Playbook and Inbox.
+            case .signedOut, .coach:
+                // Everyone can browse the public sections; only the coach signs in, to make changes.
                 MainView()
                     .overlay { WhenHoliday { SnowLayer(section: nav.section ?? .home).ignoresSafeArea() } }
             }
@@ -28,7 +27,6 @@ struct RootView: View {
         .preferredColorScheme(.dark)
         .task { await hub.start() }
         .onChange(of: hub.role) { r in
-            if r.isMember { inbox.start(me: hub.userID, coach: r.isCoach) } else { inbox.stop() }
             if !Section.visible(for: r).contains(nav.section ?? .home) { nav.section = Section.visible(for: r).first }
         }
         .alert("Something went wrong", isPresented: Binding(get: { hub.errorText != nil }, set: { if !$0 { hub.errorText = nil } })) {
@@ -39,7 +37,6 @@ struct RootView: View {
 
 struct MainView: View {
     @EnvironmentObject var hub: HubStore
-    @EnvironmentObject var inbox: InboxStore
     @EnvironmentObject var nav: Navigator
 
     private var groups: [(String, [Section])] {
@@ -102,9 +99,9 @@ struct MainView: View {
             .toolbar(.hidden, for: .navigationBar)
             .onChange(of: nav.section) { _ in column = .detail }
             #endif
-            // Signing in (or being approved) opens the main page. A saved sign-in at launch doesn't come through here.
+            // Signing in opens the main page. A saved sign-in at launch doesn't come through here.
             .onChange(of: hub.role) { r in
-                guard r.isMember else { return }
+                guard r.isCoach else { return }
                 nav.section = .home
                 #if os(iOS)
                 column = .detail
@@ -114,7 +111,6 @@ struct MainView: View {
 
     func row(_ s: Section) -> some View {
         let on = (nav.section ?? .home) == s
-        let unread = s == .inbox ? inbox.totalUnread : 0
         return Button {
             nav.section = s
             #if os(iOS)
@@ -137,10 +133,6 @@ struct MainView: View {
                     .shadow(color: on ? Color.jagPink.opacity(0.7) : .clear, radius: 6)
                     .lineLimit(1).minimumScaleFactor(0.85)
                 Spacer()
-                if unread > 0 {
-                    Text("\(unread)").font(.jagBody(11, weight: .bold)).padding(.horizontal, 7).padding(.vertical, 2)
-                        .background(Color.jagPink, in: Capsule()).neon(.jagPink, radius: 6)
-                }
             }
             .padding(.horizontal, 8).frame(height: 40)
             .background {
@@ -169,23 +161,18 @@ struct MainView: View {
         case .gallery: GalleryView()
         case .news: NewsView()
         case .orders: OrdersView()
-        case .registrations: RegistrationsView()
-        case .playbook: PlaybookView()
-        case .inbox: InboxView()
-        case .accounts: AccountsView()
         }
     }
 }
 
 struct SidebarFooter: View {
     @EnvironmentObject var hub: HubStore
-    @EnvironmentObject var inbox: InboxStore
     @State private var showSettings = false
     @State private var showSignIn = false
     var online: Bool { hub.syncText.isEmpty || hub.syncText == "Syncing…" }
     var body: some View {
         Group {
-            if hub.role.isMember {
+            if hub.role.isCoach {
                 statusRow(signIn: false)
             } else {
                 // One row where there is room (iPhone); the button gets its own row in the narrow iPad and Mac sidebar.
@@ -204,7 +191,7 @@ struct SidebarFooter: View {
                         }
                         .macFrame(minWidth: 480, minHeight: 560)
                 }
-                .onChange(of: hub.role) { r in if r.isMember { showSignIn = false } }
+                .onChange(of: hub.role) { r in if r.isCoach { showSignIn = false } }
             }
         }
         .padding(12)
@@ -215,17 +202,17 @@ struct SidebarFooter: View {
 
     func signInButton(wide: Bool) -> some View {
         Button { showSignIn = true } label: {
-            Text(hub.role == .pending ? "Status" : "Sign In").lineLimit(1).frame(maxWidth: wide ? .infinity : nil)
+            Text("Sign In").lineLimit(1).frame(maxWidth: wide ? .infinity : nil)
         }
         .buttonStyle(.jag(.jagPink, compact: true))
-        .help("Players and coaches sign in for the Playbook and Inbox")
+        .help("For the coach, to update team information")
     }
 
     func statusRow(signIn: Bool) -> some View {
         HStack(spacing: 10) {
             Circle().fill(online ? Color.jagGreen : Color.jagGold).frame(width: 8, height: 8).neon(online ? .jagGreen : .jagGold, radius: 6)
             VStack(alignment: .leading, spacing: 2) {
-                Text(hub.role.isCoach ? "Coach" : hub.role == .player ? "Player" : hub.role == .pending ? "Awaiting approval" : "Visitor")
+                Text(hub.demo ? "Demo coach" : hub.role.isCoach ? "Coach" : "Visitor")
                     .font(.jagBody(13, weight: .semibold))
                 Text(hub.syncText.isEmpty ? (hub.lastSync.map { "Synced \($0.formatted(date: .omitted, time: .shortened))" } ?? "Not synced yet") : hub.syncText)
                     .font(.jagBody(11)).foregroundStyle(Color.jagMute).lineLimit(2)
@@ -238,13 +225,13 @@ struct SidebarFooter: View {
             Menu {
                 Button("Settings", systemImage: "gearshape") { showSettings = true }
                 if hub.role != .signedOut { Button("Sign Out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
-                    Task { inbox.stop(); await hub.signOut() }
+                    Task { await hub.signOut() }
                 } }
             } label: { Image(systemName: "ellipsis.circle").font(.system(size: 18)) }
                 .foregroundStyle(Color.jagMute)
                 .sheet(isPresented: $showSettings) {
                     NavigationStack {
-                        SettingsView().environmentObject(hub).environmentObject(inbox)
+                        SettingsView().environmentObject(hub)
                             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showSettings = false } } }
                     }
                 }
@@ -253,7 +240,7 @@ struct SidebarFooter: View {
     }
 }
 
-/// Pages and contacts shown in Settings and at sign-up.
+/// Pages and contacts shown in Settings and at sign-in.
 enum Legal {
     static let privacy = URL(string: "https://jaguarshq.com/privacy/")!
     static let contact = URL(string: "mailto:thejaeinc@gmail.com")!
@@ -261,15 +248,12 @@ enum Legal {
 
 struct SettingsView: View {
     @EnvironmentObject var hub: HubStore
-    @EnvironmentObject var inbox: InboxStore
-    @State private var confirmDelete = false
-    @State private var deleting = false
-    @State private var deleteError: String?
     @AppStorage(Holiday.settingKey) private var holiday = true
     var body: some View {
         Form {
             LabeledContent("Signed in as", value: hub.email.isEmpty ? "Not signed in" : hub.email)
-            LabeledContent("Role", value: hub.role.rawValue.capitalized)
+            LabeledContent("Role", value: hub.demo ? "Demo coach" : hub.role.isCoach ? "Coach" : "Visitor")
+            if hub.demo { Text("Orders are samples. Your changes stay on this device and are cleared when you sign out.").foregroundStyle(Color.jagMute) }
             LabeledContent("Data folder") {
                 #if os(macOS)
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([AppPaths.dir]) }
@@ -277,40 +261,12 @@ struct SettingsView: View {
                 Text(AppPaths.dir.lastPathComponent).foregroundStyle(Color.jagMute)
                 #endif
             }
-            LabeledContent("Notifications") {
-                Button("Open Settings") {
-                    Platform.openNotificationSettings()
-                }
-            }
             if Holiday.inSeason() { Toggle("Christmas lights and snow", isOn: $holiday) }
-            Link("Privacy Policy and Chat Rules", destination: Legal.privacy)
+            Link("Privacy Policy", destination: Legal.privacy)
             Link("Contact thejaeinc@gmail.com", destination: Legal.contact)
-            if !inbox.blocked.isEmpty {
-                SwiftUI.Section("Blocked people") {
-                    ForEach(inbox.blocked.sorted(), id: \.self) { id in
-                        LabeledContent(inbox.name(id)) { Button("Unblock") { inbox.setBlocked(id, false) } }
-                    }
-                }
-            }
-            if hub.role == .player || hub.role == .pending {
-                SwiftUI.Section {
-                    Button("Delete Account…", role: .destructive) { confirmDelete = true }.disabled(deleting)
-                    if deleting { ProgressView().controlSize(.small) }
-                    if let deleteError { Text(deleteError).foregroundStyle(Color.jagGold) }
-                }
-            }
         }
         .font(.jagBody(13))
         .padding(20)
         .preferredColorScheme(.dark)
-        .confirmationDialog("Delete your account?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Delete Account", role: .destructive) {
-                deleting = true; deleteError = nil
-                Task {
-                    do { try await hub.deleteAccount() } catch { deleteError = error.localizedDescription }
-                    deleting = false
-                }
-            }
-        } message: { Text("This permanently deletes your sign-in, your name and every message you sent. It can't be undone.") }
     }
 }

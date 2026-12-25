@@ -5,11 +5,6 @@ struct SupabaseError: LocalizedError {
     var errorDescription: String? { message }
 }
 
-/// Someone tried to create an account with an email that already has one.
-struct AccountExistsError: LocalizedError {
-    var errorDescription: String? { "This email already has an account. Sign in with its password, or ask Coach Steve for help." }
-}
-
 struct Session: Codable {
     var accessToken: String
     var refreshToken: String
@@ -60,6 +55,10 @@ actor Supabase {
                        userID: uid, email: user["email"] as? String ?? "")
     }
 
+    /// On for the demo account: nothing in the app can write to the server.
+    private var readOnly = false
+    func setReadOnly(_ on: Bool) { readOnly = on }
+
     var userID: String? { session?.userID }
     var hasSession: Bool { session != nil }
     var accessToken: String? { session?.accessToken }
@@ -88,20 +87,6 @@ actor Supabase {
     func signIn(email: String, password: String) async throws {
         let obj = try await authCall("token?grant_type=password", ["email": email, "password": password])
         try storeAuth(obj)
-    }
-
-    /// Returns true when the account was signed in straight away. Throws `AccountExistsError` when the email is taken.
-    func signUp(name: String, email: String, password: String) async throws -> Bool {
-        let obj: [String: Any]
-        do {
-            obj = try await authCall("signup", ["email": email, "password": password, "data": ["full_name": name]])
-        } catch let e as SupabaseError where e.message.localizedCaseInsensitiveContains("already registered") {
-            throw AccountExistsError()
-        }
-        if obj["access_token"] != nil { try storeAuth(obj); return true }
-        // For a taken email the server still answers OK, with a made-up user that has no identities.
-        if let ids = obj["identities"] as? [Any], ids.isEmpty { throw AccountExistsError() }
-        return false
     }
 
     func signOut() async {
@@ -191,16 +176,19 @@ actor Supabase {
     }
 
     func upsert(_ table: String, _ rows: [[String: JSON]]) async throws {
+        guard !readOnly else { throw SupabaseError(message: "The demo account can't change team data.") }
         _ = try await request("rest/v1/\(table)", method: "POST", body: try JSONEncoder().encode(rows),
                               headers: ["Prefer": "resolution=merge-duplicates,return=minimal"])
     }
 
     func insert(_ table: String, _ row: [String: JSON]) async throws {
+        guard !readOnly else { throw SupabaseError(message: "The demo account can't change team data.") }
         _ = try await request("rest/v1/\(table)", method: "POST", body: try JSONEncoder().encode([row]),
                               headers: ["Prefer": "return=minimal"])
     }
 
     func delete(_ table: String, column: String, equals value: String) async throws {
+        guard !readOnly else { throw SupabaseError(message: "The demo account can't change team data.") }
         _ = try await request("rest/v1/\(table)", method: "DELETE", query: [URLQueryItem(name: column, value: "eq.\(value)")])
     }
 
@@ -221,6 +209,7 @@ actor Supabase {
     }
 
     func upload(_ id: String, data: Data, type: String) async throws {
+        guard !readOnly else { return }   // the demo keeps the file on this device only
         if session != nil { try? await refresh() }
         var r = URLRequest(url: Self.url.appendingPathComponent("storage/v1/object/\(Self.bucket)/\(Self.remotePath(id))"))
         r.httpMethod = "POST"
@@ -233,6 +222,7 @@ actor Supabase {
     }
 
     func removeObject(_ id: String) async {
+        guard !readOnly else { return }
         let body = try? JSONSerialization.data(withJSONObject: ["prefixes": [Self.remotePath(id)]])
         _ = try? await request("storage/v1/object/\(Self.bucket)", method: "DELETE", body: body)
     }

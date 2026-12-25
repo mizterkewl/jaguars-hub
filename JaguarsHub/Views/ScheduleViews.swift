@@ -4,7 +4,6 @@ import SwiftUI
 
 struct HomeView: View {
     @EnvironmentObject var hub: HubStore
-    @EnvironmentObject var inbox: InboxStore
     @EnvironmentObject var nav: Navigator
     @Environment(\.isCompact) private var compact
 
@@ -14,9 +13,6 @@ struct HomeView: View {
     }
     var openOrders: Int {
         hub.list("orders").flatMap { $0["list"].array }.filter { !["Delivered", "Cancelled"].contains($0["status"]?.str ?? "") }.count
-    }
-    var pendingRegs: Int {
-        hub.list("registrations").flatMap { $0["kids"].array }.filter { ($0["status"]?.str ?? "pending") == "pending" }.count
     }
 
     var body: some View {
@@ -36,7 +32,6 @@ struct HomeView: View {
                         AdaptiveStack(spacing: compact ? 6 : 16, rowAlignment: .center) {
                             statusDot("Synced", hub.syncText.isEmpty)
                             statusDot("\(hub.players.filter { $0["active"].bool }.count) players active", true)
-                            statusDot(inbox.totalUnread == 0 ? "Inbox clear" : "\(inbox.totalUnread) unread", inbox.totalUnread == 0)
                         }
                         .padding(.top, 4)
                     }
@@ -53,34 +48,15 @@ struct HomeView: View {
                 TileRow(spacing: 12, compactColumns: 2) {
                     stat("Players", "\(hub.players.filter { $0["active"].bool }.count)", .roster, .jagPink)
                     stat("Games", "\(hub.list("games").count)", .games, .jagBlue)
-                    stat("Unread", "\(inbox.totalUnread)", .inbox, .jagCyan)
                     stat("Open orders", "\(openOrders)", .orders, .jagGold).coachOnly()
-                    stat("New sign-ups", "\(pendingRegs)", .registrations, .jagGreen).coachOnly()
                 }
                 HighlightsSection()
                 HomeStatsSection()
                 CollegeSection()
-                AdaptiveStack(spacing: 14) {
-                    Card(title: "Coming up", icon: "calendar") {
-                        if upcoming.isEmpty { Text("Nothing on the schedule.").foregroundStyle(Color.jagMute) }
-                        ForEach(upcoming.prefix(6)) { EventRow(e: $0) }
-                        Button("Open Schedule") { nav.section = .schedule }.buttonStyle(.jag(.jagPink, prominent: false, compact: true))
-                    }
-                    Card(title: "Latest messages", icon: "bubble.left.and.bubble.right") {
-                        if inbox.sortedThreads.isEmpty { Text("No conversations yet.").foregroundStyle(Color.jagMute) }
-                        ForEach(inbox.sortedThreads.prefix(5)) { t in
-                            Button { nav.section = .inbox; inbox.openThread = t.id } label: {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(inbox.title(t)).fontWeight((inbox.unread[t.id] ?? 0) > 0 ? .bold : .regular)
-                                        Text(inbox.latest[t.id]?.body ?? "").font(.jagBody(12)).foregroundStyle(Color.jagMute).lineLimit(1)
-                                    }
-                                    Spacer()
-                                    if let n = inbox.unread[t.id], n > 0 { Tag(text: "\(n)", color: .jagPink) }
-                                }.contentShape(Rectangle())
-                            }.buttonStyle(.plain)
-                        }
-                    }
+                Card(title: "Coming up", icon: "calendar") {
+                    if upcoming.isEmpty { Text("Nothing on the schedule.").foregroundStyle(Color.jagMute) }
+                    ForEach(upcoming.prefix(6)) { EventRow(e: $0) }
+                    Button("Open Schedule") { nav.section = .schedule }.buttonStyle(.jag(.jagPink, prominent: false, compact: true))
                 }
                 Card(title: "News & reminders", icon: "newspaper") {
                     let items = (hub.list("news") + hub.list("reminders")).sorted { $0["created"].int > $1["created"].int }
@@ -181,7 +157,7 @@ struct ScheduleView: View {
         List {
             if events.isEmpty {
                 EmptyState(icon: "calendar", title: showPast ? "No past events" : "Nothing coming up",
-                           message: "Add practices, games and team events with the + button.")
+                           message: hub.role.isCoach ? "Add practices, games and team events with the + button." : "Practices, games and team events will show here.")
             }
             ForEach(groupedByMonth, id: \.0) { month, items in
                 SwiftUI.Section(month) {
@@ -399,7 +375,7 @@ struct RemindersView: View {
         .background(Color(hex: 0x11131C), in: RoundedRectangle(cornerRadius: 24))
         .overlay(RoundedRectangle(cornerRadius: 24).stroke(c.opacity(0.45)))
         .contentShape(Rectangle())
-        .onTapGesture { editing = r }
+        .onTapGesture { if hub.role.isCoach { editing = r } }
     }
 
     var filters: some View {

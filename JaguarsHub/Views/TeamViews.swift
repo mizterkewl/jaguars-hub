@@ -105,7 +105,7 @@ struct RosterView: View {
         }
         let coachHint = hub.role.isCoach ? "Use the Add players button above to put players on this team." : "Players will show here once they join."
         return EmptyState(icon: "person.3", title: teamIsEmpty ? "No \(team) players yet" : hub.players.isEmpty ? "No players" : "No matches",
-                          message: teamIsEmpty ? coachHint : hub.players.isEmpty ? "Add players with the + button." : "Try another team, position or search.")
+                          message: teamIsEmpty ? coachHint : hub.players.isEmpty ? (hub.role.isCoach ? "Add players with the + button." : coachHint) : "Try another team, position or search.")
     }
 
     // MARK: Summary
@@ -723,7 +723,7 @@ struct StatsView: View {
             Image(systemName: "info.circle").foregroundStyle(Color.jagCyan)
             Text(kind == "Scrimmage"
                  ? "No scrimmage box scores yet. Scrimmage stats stay separate from tournament stats."
-                 : "No \(kind == "All" ? "" : "tournament ")box scores yet. The roster is ready below; numbers fill in as you finish box scores in Games & Box Scores.")
+                 : "No \(kind == "All" ? "" : "tournament ")box scores yet. The roster is ready below; numbers fill in as box scores are finished.")
                 .font(.jagBody(13)).foregroundStyle(Color.jagMute)
             Spacer()
             Button { nav.section = .games } label: { Label("Games & Box Scores", systemImage: "sportscourt") }

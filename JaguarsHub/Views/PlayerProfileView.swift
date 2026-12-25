@@ -67,7 +67,7 @@ struct PlayerProfileView: View {
                 }
                 Button { editingPlayer = p } label: { Label("Edit Info", systemImage: "pencil") }
                     .buttonStyle(.jag(.jagPink, prominent: false, compact: true))
-                    .padding(.top, 4)
+                    .padding(.top, 4).coachOnly()
             }
             Spacer(minLength: 0)
         }
@@ -172,7 +172,7 @@ struct PlayerProfileView: View {
                 tile("AST", "\(t.ast)", .jagGold)
             }
             if games.isEmpty {
-                Text("No \(kind.lowercased()) box scores for this player yet. Add them in Games & Box Scores.")
+                Text("No \(kind.lowercased()) box scores for this player yet." + (hub.role.isCoach ? " Add them in Games & Box Scores." : ""))
                     .font(.jagBody(13)).foregroundStyle(Color.jagMute)
             } else {
                 Kicker(text: "Game log", color: .jagPink).padding(.top, 4)
@@ -223,7 +223,7 @@ struct PlayerProfileView: View {
                 editingSeason = .init(pid: pid, season: current, data: rec?["seasons"].object[current] ?? .object([:]),
                                       isNew: rec?["seasons"].object[current] == nil)
             } label: { Label(seasons.isEmpty ? "Add Season" : "Edit \(current)", systemImage: seasons.isEmpty ? "plus" : "pencil") }
-                .buttonStyle(.jag(.jagGold, prominent: false, compact: true))
+                .buttonStyle(.jag(.jagGold, prominent: false, compact: true)).coachOnly()
         } content: {
             if seasons.isEmpty {
                 Text(p["school"].str.isEmpty ? "No high school stats yet." : "No high school stats yet for \(p["school"].str).")

@@ -30,7 +30,7 @@ struct GalleryView: View {
 
     var body: some View {
         ScrollView {
-            if items.isEmpty { EmptyState(icon: "photo.on.rectangle", title: "No photos yet", message: "Add photos and videos with + or drag them here.").frame(height: 400) }
+            if items.isEmpty { EmptyState(icon: "photo.on.rectangle", title: "No photos yet", message: hub.role.isCoach ? "Add photos and videos with + or drag them here." : "Team photos and videos will show here.").frame(height: 400) }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: (compact ? 110 : 170)), spacing: 8)], spacing: 8) {
                 ForEach(items) { g in
                     MediaImage(id: g["asset"].str)
@@ -73,6 +73,7 @@ struct GalleryView: View {
         }
         .overlay { if dropping { RoundedRectangle(cornerRadius: 12).stroke(Color.jagPink, lineWidth: 3).padding(4) } }
         .onDrop(of: [.fileURL], isTargeted: $dropping) { providers in
+            guard hub.role.isCoach else { return false }
             Task {
                 var urls: [URL] = []
                 for p in providers {
@@ -319,7 +320,7 @@ struct NewsView: View {
 
     func storyList(_ items: [Doc], selected: Doc?) -> some View {
         List(selection: Binding(get: { selected?.path }, set: { nav.newsArticle = $0; if compact && $0 != nil { reading = true } })) {
-            if items.isEmpty { EmptyState(icon: "newspaper", title: "No news", message: "Post team news and shout-outs with +.") }
+            if items.isEmpty { EmptyState(icon: "newspaper", title: "No news", message: hub.role.isCoach ? "Post team news and shout-outs with +." : "Team news and shout-outs will show here.") }
             ForEach(items) { n in row(n).tag(n.path).contextMenu { menu(n).coachOnly() } }
         }
     }
@@ -448,75 +449,3 @@ struct NewsArticleView: View {
 }
 
 // MARK: Store & Orders
-
-// MARK: Registrations
-
-struct RegistrationsView: View {
-    @EnvironmentObject var hub: HubStore
-    @State private var showDone = false
-
-    var regs: [Doc] { hub.list("registrations").sorted { ($0["updated"].int, $0["created"].int) > ($1["updated"].int, $1["created"].int) } }
-
-    var body: some View {
-        let list = regs.filter { showDone || $0["kids"].array.contains { ($0["status"]?.str ?? "pending") == "pending" } }
-        List {
-            if list.isEmpty { EmptyState(icon: "list.clipboard", title: showDone ? "No registrations" : "All caught up", message: "Family sign-ups waiting for review show up here.") }
-            ForEach(list) { r in
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Text(r["pname"].str).font(.jagBody(15, weight: .semibold))
-                        Tag(text: r["rel"].str.isEmpty ? "Parent" : r["rel"].str, color: .secondary)
-                        Spacer()
-                        Text([r["email"].str, r["phone"].str].filter { !$0.isEmpty }.joined(separator: " · ")).foregroundStyle(Color.jagMute).textSelection(.enabled)
-                    }
-                    if r["media"].bool { Label("OK to post photos and video", systemImage: "camera").font(.jagBody(12)).foregroundStyle(Color.jagMute) }
-                    ForEach(Array(r["kids"].array.enumerated()), id: \.offset) { i, k in
-                        HStack {
-                            Avatar(name: "\(k["first"]?.str ?? "") \(k["last"]?.str ?? "")", size: 28)
-                            VStack(alignment: .leading) {
-                                Text("\(k["first"]?.str ?? "") \(k["last"]?.str ?? "")").font(.jagBody(14, weight: .medium))
-                                Text(kidLine(k)).font(.jagBody(12)).foregroundStyle(Color.jagMute)
-                            }
-                            Spacer()
-                            switch k["status"]?.str ?? "pending" {
-                            case "approved": Tag(text: "On roster", color: .green)
-                            case "declined": Tag(text: "Not approved", color: .secondary)
-                            default:
-                                Button("Decline") { setKid(r, i, status: "declined", pid: "") }.coachOnly()
-                                Button("Add to Roster") { approve(r, i, k) }.buttonStyle(.jagProminent).coachOnly()
-                            }
-                        }
-                    }
-                }
-                .padding(.vertical, 6)
-            }
-        }
-        .jagPage("Registrations")
-        .toolbar { Toggle("Show reviewed", isOn: $showDone).checkboxToggle() }
-    }
-
-    func kidLine(_ k: JSON) -> String {
-        let grad = k["grad"]?.str ?? ""
-        let parts: [String] = [k["school"]?.str ?? "", grad.isEmpty ? "" : "Class of \(grad)", k["pos"]?.str ?? "", k["ht"]?.str ?? "", k["team"]?.str ?? ""]
-        return parts.filter { !$0.isEmpty }.joined(separator: " · ")
-    }
-
-    func setKid(_ r: Doc, _ i: Int, status: String, pid: String) {
-        hub.update(r.path) { d in
-            var kids = d["kids"]?.array ?? []
-            guard i < kids.count else { return }
-            kids[i]["status"] = .string(status)
-            if !pid.isEmpty { kids[i]["pid"] = .string(pid) }
-            d["kids"] = .array(kids); d["updated"] = .now
-        }
-    }
-
-    func approve(_ r: Doc, _ i: Int, _ k: JSON) {
-        let name = "\(k["first"]?.str ?? "") \(k["last"]?.str ?? "")".trimmingCharacters(in: .whitespaces)
-        let existing = hub.players.first { $0["name"].str.caseInsensitiveCompare(name) == .orderedSame }
-        let pid = existing?.key ?? hub.add("players", ["name": .string(name), "num": "", "pos": k["pos"] ?? "", "ht": k["ht"] ?? "", "wt": "",
-                                                        "team": k["team"] ?? "", "grad": k["grad"] ?? "", "school": k["school"] ?? "",
-                                                        "lvl": k["lvl"] ?? "High school", "photo": "", "active": true])
-        setKid(r, i, status: "approved", pid: pid)
-    }
-}

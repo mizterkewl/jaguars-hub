@@ -6,7 +6,6 @@ typealias PlatformImage = NSImage
 import UIKit
 typealias PlatformImage = UIImage
 #endif
-import UserNotifications
 
 /// Small helpers that hide the differences between the Mac and iPhone/iPad builds.
 enum Platform {
@@ -15,24 +14,6 @@ enum Platform {
         true
         #else
         false
-        #endif
-    }
-
-    /// True while the app is the one the user is looking at.
-    @MainActor static var isActive: Bool {
-        #if os(macOS)
-        NSApp.isActive
-        #else
-        UIApplication.shared.applicationState == .active
-        #endif
-    }
-
-    /// The unread count on the Dock icon (Mac) or home-screen icon (iPhone/iPad). 0 clears it.
-    @MainActor static func setBadge(_ n: Int) {
-        #if os(macOS)
-        NSApp.dockTile.badgeLabel = n > 0 ? String(n) : nil
-        #else
-        UNUserNotificationCenter.current().setBadgeCount(n)
         #endif
     }
 
@@ -58,14 +39,6 @@ enum Platform {
         NSImage(cgImage: cg, size: .zero)
         #else
         UIImage(cgImage: cg)
-        #endif
-    }
-
-    @MainActor static func openNotificationSettings() {
-        #if os(macOS)
-        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!)
-        #else
-        if let u = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(u) }
         #endif
     }
 }

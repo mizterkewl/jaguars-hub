@@ -1,5 +1,7 @@
 import SwiftUI
+#if os(iOS)
 import UserNotifications
+#endif
 
 @main
 struct JaguarsHubApp: App {
@@ -9,7 +11,6 @@ struct JaguarsHubApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var delegate
     #endif
     @StateObject private var hub = HubStore()
-    @StateObject private var inbox = InboxStore()
     @StateObject private var nav = Navigator.shared
 
     init() { Theme.registerFonts() }
@@ -18,7 +19,6 @@ struct JaguarsHubApp: App {
         WindowGroup("Jaguars Hub") {
             RootView()
                 .environmentObject(hub)
-                .environmentObject(inbox)
                 .environmentObject(nav)
                 .macFrame(minWidth: 940, minHeight: 600)
                 .tint(.jagPink)
@@ -38,54 +38,29 @@ struct JaguarsHubApp: App {
                     }
                 }
                 Divider()
-                Button("Sign Out") { Task { inbox.stop(); await hub.signOut() } }
+                Button("Sign Out") { Task { await hub.signOut() } }
                     .disabled(hub.role == .signedOut)
             }
         }
         #endif
         #if os(macOS)
         Settings {
-            SettingsView().environmentObject(hub).environmentObject(inbox).frame(width: 440)
+            SettingsView().environmentObject(hub).frame(width: 440)
         }
         #endif
     }
 }
 
 #if os(macOS)
-final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
-    func applicationDidFinishLaunching(_ n: Notification) {
-        UNUserNotificationCenter.current().delegate = self
-    }
+final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { true }
-    func userNotificationCenter(_ c: UNUserNotificationCenter, willPresent n: UNNotification,
-                                withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
-        done([.banner, .sound])
-    }
-    func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive r: UNNotificationResponse,
-                                withCompletionHandler done: @escaping () -> Void) {
-        if let t = r.notification.request.content.userInfo["thread"] as? String {
-            Task { @MainActor in Navigator.shared.section = .inbox; Navigator.shared.openThread = t }
-        }
-        NSApp.activate(ignoringOtherApps: true)
-        done()
-    }
 }
 #else
-final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ a: UIApplication, didFinishLaunchingWithOptions o: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
-        UNUserNotificationCenter.current().delegate = self
+        // Earlier versions put the unread message count on the icon; clear one left behind.
+        UNUserNotificationCenter.current().setBadgeCount(0)
         return true
-    }
-    func userNotificationCenter(_ c: UNUserNotificationCenter, willPresent n: UNNotification,
-                                withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
-        done([.banner, .sound])
-    }
-    func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive r: UNNotificationResponse,
-                                withCompletionHandler done: @escaping () -> Void) {
-        if let t = r.notification.request.content.userInfo["thread"] as? String {
-            Task { @MainActor in Navigator.shared.section = .inbox; Navigator.shared.openThread = t }
-        }
-        done()
     }
 }
 #endif
@@ -94,7 +69,6 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 final class Navigator: ObservableObject {
     static let shared = Navigator()
     @Published var section: Section? = .home
-    @Published var openThread: String?
     /// The news post or announcement to show on the News page (its doc path).
     @Published var newsArticle: String?
 
@@ -102,7 +76,7 @@ final class Navigator: ObservableObject {
 }
 
 enum Section: String, CaseIterable, Identifiable, Hashable {
-    case home, schedule, reminders, roster, games, stats, hsstats, gallery, news, orders, registrations, playbook, inbox, accounts
+    case home, schedule, reminders, roster, games, stats, hsstats, gallery, news, orders
     var id: String { rawValue }
 
     var title: String {
@@ -117,10 +91,6 @@ enum Section: String, CaseIterable, Identifiable, Hashable {
         case .gallery: "Gallery"
         case .news: "News"
         case .orders: "Store & Orders"
-        case .registrations: "Registrations"
-        case .playbook: "Playbook"
-        case .inbox: "Inbox"
-        case .accounts: "Player Accounts"
         }
     }
     var icon: String {
@@ -135,16 +105,12 @@ enum Section: String, CaseIterable, Identifiable, Hashable {
         case .gallery: "photo.on.rectangle"
         case .news: "newspaper"
         case .orders: "bag"
-        case .registrations: "list.clipboard"
-        case .playbook: "pencil.and.scribble"
-        case .inbox: "bubble.left.and.bubble.right"
-        case .accounts: "person.badge.key"
         }
     }
     var shortcut: KeyEquivalent? {
         switch self {
         case .home: "1"; case .schedule: "2"; case .roster: "3"; case .games: "4"
-        case .gallery: "5"; case .playbook: "6"; case .inbox: "7"
+        case .gallery: "5"
         default: nil
         }
     }
@@ -153,20 +119,18 @@ enum Section: String, CaseIterable, Identifiable, Hashable {
         case .home: ""
         case .schedule, .reminders: "Calendar"
         case .roster, .games, .stats, .hsstats: "Team"
-        case .gallery, .news, .orders, .registrations: "Family & Media"
-        case .playbook, .inbox, .accounts: "Players"
+        case .gallery, .news, .orders: "Family & Media"
         }
     }
 
-    /// Everything anyone can browse without signing in. Orders and Registrations hold family contact details,
-    /// so they are for the coach only, like Player Accounts.
+    /// Everything anyone can browse without signing in. Orders hold family contact details,
+    /// so they are for the coach only.
     static let publicSections: [Section] = [.home, .schedule, .reminders, .roster, .games, .stats, .hsstats,
                                              .gallery, .news]
 
     static func visible(for role: Role) -> [Section] {
         switch role {
         case .coach: allCases
-        case .player: publicSections + [.playbook, .inbox]
         default: publicSections
         }
     }
