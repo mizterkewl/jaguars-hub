@@ -2,8 +2,10 @@
 
 Native app (SwiftUI) for Mac, iPhone and iPad, for Jaguars Academy Elite Inc. One app for the coach, players and families.
 
-- **Coach:** Home, Schedule, Reminders, Roster, Games & Box Scores, Season Stats, High School Stats, Gallery, News, Store & Orders.
-- **Everyone else:** Home, Schedule, Reminders, Roster, Games & Box Scores, Season Stats, High School Stats, Gallery and News, without signing in.
+- **Coach:** Home, Join & Tryouts, Schedule, Reminders, Roster, Games & Box Scores, Season Stats, High School Stats, Gallery, News, Store & Orders.
+- **Everyone else:** Home, Join & Tryouts, Schedule, Reminders, Roster, Games & Box Scores, Season Stats, High School Stats, Gallery and News, without signing in.
+
+Join & Tryouts links to the official registration form on Cognito Forms, which opens in the browser, so the app never handles those details. Tryout dates are Schedule events with the type "Tryout".
 
 Orders and birth dates are for the coach only. `supabase/public-read.sql` is what enforces that; hiding a page in the app isn't enough. A new kind of record stays private until its name is added to the list in that file.
 

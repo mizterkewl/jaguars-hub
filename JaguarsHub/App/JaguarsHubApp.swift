@@ -76,12 +76,13 @@ final class Navigator: ObservableObject {
 }
 
 enum Section: String, CaseIterable, Identifiable, Hashable {
-    case home, schedule, reminders, roster, games, stats, hsstats, gallery, news, orders
+    case home, join, schedule, reminders, roster, games, stats, hsstats, gallery, news, orders
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .home: "Home"
+        case .join: "Join & Tryouts"
         case .schedule: "Schedule"
         case .reminders: "Reminders"
         case .roster: "Roster"
@@ -96,6 +97,7 @@ enum Section: String, CaseIterable, Identifiable, Hashable {
     var icon: String {
         switch self {
         case .home: "house"
+        case .join: "person.badge.plus"
         case .schedule: "calendar"
         case .reminders: "bell"
         case .roster: "person.3"
@@ -116,7 +118,7 @@ enum Section: String, CaseIterable, Identifiable, Hashable {
     }
     var group: String {
         switch self {
-        case .home: ""
+        case .home, .join: ""
         case .schedule, .reminders: "Calendar"
         case .roster, .games, .stats, .hsstats: "Team"
         case .gallery, .news, .orders: "Family & Media"
@@ -125,7 +127,7 @@ enum Section: String, CaseIterable, Identifiable, Hashable {
 
     /// Everything anyone can browse without signing in. Orders hold family contact details,
     /// so they are for the coach only.
-    static let publicSections: [Section] = [.home, .schedule, .reminders, .roster, .games, .stats, .hsstats,
+    static let publicSections: [Section] = [.home, .join, .schedule, .reminders, .roster, .games, .stats, .hsstats,
                                              .gallery, .news]
 
     static func visible(for role: Role) -> [Section] {

@@ -45,6 +45,7 @@ struct HomeView: View {
                 .background(Color(hex: 0x11131C), in: RoundedRectangle(cornerRadius: 26))
                 .overlay(RoundedRectangle(cornerRadius: 26).stroke(Color.white.opacity(0.12)))
                 AnnouncementsSection()
+                JoinBanner()
                 TileRow(spacing: 12, compactColumns: 2) {
                     stat("Players", "\(hub.players.filter { $0["active"].bool }.count)", .roster, .jagPink)
                     stat("Games", "\(hub.list("games").count)", .games, .jagBlue)
@@ -144,7 +145,9 @@ struct ScheduleView: View {
     @State private var editing: Doc?
     @State private var adding = false
     @State private var deleting: Doc?
-    static let types = ["Practice", "Game", "Tournament", "Scrimmage", "Team event"]
+    static let types = ["Practice", "Game", "Tournament", "Scrimmage", "Team event", Join.eventType]
+    /// Events without another team.
+    static let noOpponent = ["Practice", "Team event", Join.eventType]
 
     var events: [Doc] {
         hub.list("schedule").filter { $0.key != "_meta" && !$0["date"].str.isEmpty }
@@ -220,6 +223,8 @@ struct ScheduleView: View {
 struct EventEditor: View {
     @EnvironmentObject var hub: HubStore
     let doc: Doc?
+    /// The type a new event starts with.
+    var type = "Practice"
     @State private var d: JSON = [:]
     @State private var repeatWeeks = 1
 
@@ -231,7 +236,7 @@ struct EventEditor: View {
             DatePicker("Ends", selection: timeField($d, "end"), displayedComponents: .hourAndMinute)
             TextField("Location", text: field($d, "location"))
             TeamPicker(team: field($d, "team"))
-            if !["Practice", "Team event"].contains(d["type"]?.str ?? "") {
+            if !ScheduleView.noOpponent.contains(d["type"]?.str ?? "") {
                 TextField("Opponent", text: field($d, "opp"))
                 Picker("Site", selection: field($d, "site")) { ForEach(["Home", "Away", "Neutral"], id: \.self) { Text($0).tag($0) } }
             }
@@ -241,7 +246,7 @@ struct EventEditor: View {
             }
         }
         .onAppear {
-            d = doc?.data ?? ["type": "Practice", "date": .string(Dates.today), "start": "18:00", "end": "19:30",
+            d = doc?.data ?? ["type": .string(type), "date": .string(Dates.today), "start": "18:00", "end": "19:30",
                               "location": "", "team": "", "opp": "", "site": "Home", "notes": ""]
         }
     }
@@ -251,7 +256,7 @@ struct EventEditor: View {
         let start = Dates.day(d["date"]?.str ?? "") ?? Date()
         for w in 0..<repeatWeeks {
             var x = d
-            if ["Practice", "Team event"].contains(x["type"]?.str ?? "") { x["opp"] = "" }
+            if ScheduleView.noOpponent.contains(x["type"]?.str ?? "") { x["opp"] = "" }
             x["date"] = .string(Dates.iso.string(from: Calendar.current.date(byAdding: .day, value: 7 * w, to: start) ?? start))
             hub.add("schedule", x)
         }

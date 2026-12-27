@@ -152,6 +152,7 @@ struct MainView: View {
     @ViewBuilder func detail(_ s: Section) -> some View {
         switch s {
         case .home: HomeView()
+        case .join: JoinView()
         case .schedule: ScheduleView()
         case .reminders: RemindersView()
         case .roster: RosterView()
