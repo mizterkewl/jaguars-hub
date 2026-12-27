@@ -19,7 +19,10 @@ enum Holiday {
     }
 
     static let colors: [Color] = [.jagPink, .jagBlue, .jagGold, .jagGreen, .jagCyan]
-    static let snowShade = LinearGradient(colors: [.white, Color(hex: 0xEAF1FF), Color(hex: 0xA9BEE2)], startPoint: .top, endPoint: .bottom)
+    /// Snow is white at night and pale blue on the light pages, where white would disappear.
+    static let snow = Color(light: 0x7FA8DC, dark: 0xFFFFFF)
+    static let snowShade = LinearGradient(colors: [Color(light: 0xE3EEFD, dark: 0xFFFFFF), Color(light: 0xC9DDF8, dark: 0xEAF1FF), Color(light: 0x9DBCE8, dark: 0xA9BEE2)],
+                                          startPoint: .top, endPoint: .bottom)
 
     /// Repeatable random numbers, so drifts and windows keep their shape every time they're drawn.
     struct Dice {
@@ -137,7 +140,7 @@ struct SnowLayer: View {
             let crystal = i % 6 == 0
             return Flake(x: d.roll(), y: d.roll(), r: crystal ? 4 + near * 3.5 : 0.8 + near * 2, speed: 14 + near * 30,
                          sway: 6 + d.roll() * 16, phase: d.roll(0...6.28), crystal: crystal,
-                         color: crystal ? [Color.jagCyan, .jagPink, .white][(i / 6) % 3] : .white)
+                         color: crystal ? [Color.jagCyan, .jagPink, Holiday.snow][(i / 6) % 3] : Holiday.snow)
         }
     }()
 
@@ -196,9 +199,9 @@ struct SnowLayer: View {
             } else if wind.speed > 60 {              // a gust stretches the flakes into streaks
                 var p = Path()
                 p.move(to: at); p.addLine(to: CGPoint(x: at.x - wind.speed * depth * 0.035, y: at.y - 2))
-                ctx.stroke(p, with: .color(.white.opacity(0.7)), style: StrokeStyle(lineWidth: f.r * 1.7, lineCap: .round))
+                ctx.stroke(p, with: .color(f.color.opacity(0.7)), style: StrokeStyle(lineWidth: f.r * 1.7, lineCap: .round))
             } else {
-                ctx.fill(Holiday.circle(at, f.r), with: .color(.white.opacity(0.78)))
+                ctx.fill(Holiday.circle(at, f.r), with: .color(f.color.opacity(0.78)))
             }
         }
     }
@@ -214,6 +217,7 @@ struct Garland: View {
         HolidayClock { now in
             Canvas { ctx, size in draw(ctx, size, now.timeIntervalSinceReferenceDate) }
         }
+        .environment(\.colorScheme, .dark)   // the bulbs keep their neon colors on the light pages
         .frame(height: Self.height)
         .frame(maxWidth: .infinity)
     }
@@ -331,18 +335,27 @@ private struct IcicleShape: Shape {
     }
 }
 
+/// Icicles glow in the card's color at night and are plain pale-blue ice on the light pages.
+private struct Icicles: View {
+    @Environment(\.colorScheme) private var scheme
+    let shape: IcicleShape, color: Color
+    var body: some View {
+        let c = scheme == .dark ? color : Holiday.snow
+        shape.fill(LinearGradient(colors: [scheme == .dark ? .white : Color(hex: 0xC9DDF8), c, c.opacity(0.45)], startPoint: .top, endPoint: .bottom))
+            .glow(color: c.opacity(0.8), radius: 4)
+    }
+}
+
 extension View {
     /// Snow along the card's top edge, with icicles glowing in the card's own color.
     func snowCap(radius: CGFloat, color: Color = .jagCyan, icicles: CGFloat = 12, seed: Int = 7) -> some View {
         overlay(alignment: .top) {
             WhenHoliday {
                 ZStack(alignment: .top) {
-                    IcicleShape(radius: radius, seed: seed, longest: icicles)
-                        .fill(LinearGradient(colors: [.white, color, color.opacity(0.45)], startPoint: .top, endPoint: .bottom))
-                        .shadow(color: color.opacity(0.8), radius: 4)
+                    Icicles(shape: IcicleShape(radius: radius, seed: seed, longest: icicles), color: color)
                     SnowCapShape(radius: radius, seed: seed)
                         .fill(Holiday.snowShade)
-                        .shadow(color: .black.opacity(0.35), radius: 3, y: 2)
+                        .glow(color: .black.opacity(0.35), radius: 3, y: 2)
                 }
                 .frame(height: icicles + 8)
             }
@@ -384,7 +397,7 @@ struct SantaHat: View {
             ctx.fill(Holiday.circle(CGPoint(x: 89, y: 29), 9.5), with: .radialGradient(Gradient(colors: [.white, Color(hex: 0xC9D6EE)]),
                                                                                          center: CGPoint(x: 86, y: 25), startRadius: 1, endRadius: 14))
         }
-        .shadow(color: .black.opacity(0.4), radius: 3, y: 2)
+        .glow(color: .black.opacity(0.4), radius: 3, y: 2)
     }
 }
 
@@ -392,6 +405,7 @@ struct SantaHat: View {
 
 /// Three ornaments swinging from the snow on the Home banner: a basketball, a paw and the team's founding year.
 struct HomeOrnaments: View {
+    @Environment(\.colorScheme) private var scheme
     var compact = false
 
     var body: some View {
@@ -413,6 +427,7 @@ struct HomeOrnaments: View {
                 }
             }
         }
+        .environment(\.colorScheme, .dark)   // team neon in both appearances
         .frame(width: compact ? 114 : 158, height: compact ? 96 : 132)
     }
 
@@ -423,7 +438,7 @@ struct HomeOrnaments: View {
         c.rotate(by: .degrees(sin(t * 2 * .pi / period + Double(x)) * 5))
         var string = Path()
         string.move(to: .zero); string.addLine(to: CGPoint(x: 0, y: drop - 22))
-        c.stroke(string, with: .color(Color(hex: 0xC9CED9).opacity(0.85)), lineWidth: 1.1)
+        c.stroke(string, with: .color(Color(hex: scheme == .dark ? 0xC9CED9 : 0x8A93A8).opacity(0.85)), lineWidth: 1.1)
         ornament(c, CGPoint(x: 0, y: drop))
         c.fill(Path(roundedRect: CGRect(x: -4.5, y: drop - 24, width: 9, height: 6), cornerRadius: 1.5), with: .color(.jagGold))
     }
@@ -460,6 +475,7 @@ struct WinterCourt: View {
                 }
             }
         }
+        .environment(\.colorScheme, .dark)   // always a night game
         .frame(height: height)
         .frame(maxWidth: .infinity)
         .clipShape(RoundedRectangle(cornerRadius: 24))

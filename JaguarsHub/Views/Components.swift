@@ -110,7 +110,7 @@ struct Avatar: View {
     var size: CGFloat = 36
     var body: some View {
         ZStack {
-            Circle().fill(LinearGradient(colors: [Color.jagPink.opacity(0.35), Color(hex: 0x0B0D14)], startPoint: .topLeading, endPoint: .bottomTrailing))
+            Circle().fill(LinearGradient(colors: [Color.jagPink.opacity(0.35), Theme.tile], startPoint: .topLeading, endPoint: .bottomTrailing))
             if !photo.isEmpty {
                 MediaImage(id: photo).clipShape(Circle())
             } else {
@@ -119,7 +119,7 @@ struct Avatar: View {
         }
         .frame(width: size, height: size)
         .overlay(Circle().stroke(Color.jagPink, lineWidth: size > 60 ? 3 : 1.5))
-        .shadow(color: .jagPink.opacity(size > 60 ? 0.6 : 0.3), radius: size > 60 ? 14 : 5)
+        .glow(color: .jagPink.opacity(size > 60 ? 0.6 : 0.3), radius: size > 60 ? 14 : 5)
     }
     var initials: String {
         name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined().uppercased()
@@ -166,7 +166,7 @@ struct EditorSheet<Content: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             Text(title.uppercased()).font(.jagDisplay(18)).foregroundStyle(Color.jagInk).neon(.jagPink, radius: 8).padding(.top, 20)
-            Form { content }.formStyle(.grouped).scrollContentBackground(.hidden).font(.jagBody(13.5))
+            Form { Group { content }.jagFormRows() }.formStyle(.grouped).scrollContentBackground(.hidden).font(.jagBody(13.5))
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.jag)
@@ -177,7 +177,6 @@ struct EditorSheet<Content: View>: View {
         }
         .macFrame(minWidth: 480, minHeight: 380)
         .background(JagBackground())
-        .preferredColorScheme(.dark)
     }
 }
 
@@ -253,7 +252,7 @@ struct StatsLeaders: View {
                     }
                     Spacer(minLength: 4)
                     Text(String(format: "%.1f", r.value)).font(.jagNumber(i == 0 ? 24 : 18)).foregroundStyle(i == 0 ? b.color : Color.jagInk)
-                        .shadow(color: i == 0 ? b.color.opacity(0.7) : .clear, radius: 8)
+                        .glow(color: i == 0 ? b.color.opacity(0.7) : .clear, radius: 8)
                     Text(b.unit).font(.jagKicker(8)).foregroundStyle(Color.jagMute)
                 }
             }

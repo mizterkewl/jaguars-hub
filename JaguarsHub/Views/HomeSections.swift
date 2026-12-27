@@ -28,7 +28,7 @@ struct HomeSection<Actions: View, Content: View>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(LinearGradient(colors: [color.opacity(0.10), .clear], startPoint: .topLeading, endPoint: .bottomTrailing),
                     in: RoundedRectangle(cornerRadius: 24))
-        .background(Color(hex: 0x11131C), in: RoundedRectangle(cornerRadius: 24))
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 24))
         .overlay(RoundedRectangle(cornerRadius: 24).stroke(color.opacity(0.35)))
         .snowCap(radius: 24, color: color, icicles: compact ? 7 : 12, seed: title.count)
     }
@@ -177,7 +177,7 @@ struct HighlightsSection: View {
                     Image(systemName: "play.fill").font(.system(size: 20, weight: .bold)).foregroundStyle(.white)
                         .frame(width: 50, height: 50).background(Color.jagPink.opacity(0.9), in: Circle()).neon(.jagPink, radius: 10)
                     if featured {
-                        VStack { HStack { Tag(text: "Highlight", color: .jagGold).padding(8); Spacer() }; Spacer() }
+                        VStack { HStack { Tag(text: "Highlight", color: .jagGold).environment(\.colorScheme, .dark).padding(8); Spacer() }; Spacer() }
                     }
                 }
                 .frame(width: 236, height: 136)
@@ -217,7 +217,6 @@ struct HighlightPlayer: View {
         }
         .padding(20)
         .background(JagBackground())
-        .preferredColorScheme(.dark)
     }
 }
 
@@ -234,20 +233,23 @@ struct HighlightEditor: View {
         VStack(spacing: 0) {
             Text("ADD HIGHLIGHT").font(.jagDisplay(18)).neon(.jagPink, radius: 8).padding(.top, 20)
             Form {
-                TextField("Title", text: field($d, "title"))
-                TextField("Description", text: field($d, "desc"), axis: .vertical).lineLimit(2...5)
-                Picker("Player", selection: field($d, "pid")) {
-                    Text("Whole team").tag("")
-                    ForEach(hub.players.filter { $0["active"].bool }) { Text($0["name"].str).tag($0.key) }
-                }
-                DatePicker("Date", selection: dateField($d, "date"), displayedComponents: .date)
-                LabeledContent("Video") {
-                    HStack {
-                        Text(file?.lastPathComponent ?? "None chosen").foregroundStyle(Color.jagMute).lineLimit(1)
-                        Button("Choose…") { picking = true }.buttonStyle(.jag(.jagBlue, prominent: false, compact: true))
+                Group {
+                    TextField("Title", text: field($d, "title"))
+                    TextField("Description", text: field($d, "desc"), axis: .vertical).lineLimit(2...5)
+                    Picker("Player", selection: field($d, "pid")) {
+                        Text("Whole team").tag("")
+                        ForEach(hub.players.filter { $0["active"].bool }) { Text($0["name"].str).tag($0.key) }
                     }
+                    DatePicker("Date", selection: dateField($d, "date"), displayedComponents: .date)
+                    LabeledContent("Video") {
+                        HStack {
+                            Text(file?.lastPathComponent ?? "None chosen").foregroundStyle(Color.jagMute).lineLimit(1)
+                            Button("Choose…") { picking = true }.buttonStyle(.jag(.jagBlue, prominent: false, compact: true))
+                        }
+                    }
+                    if !message.isEmpty { Text(message).foregroundStyle(Color.jagGold) }
                 }
-                if !message.isEmpty { Text(message).foregroundStyle(Color.jagGold) }
+                .jagFormRows()
             }
             .formStyle(.grouped).scrollContentBackground(.hidden).font(.jagBody(13.5))
             HStack {
@@ -261,7 +263,6 @@ struct HighlightEditor: View {
         }
         .frame(width: 500, height: 430)
         .background(JagBackground())
-        .preferredColorScheme(.dark)
         .fileImporter(isPresented: $picking, allowedContentTypes: [.movie]) { r in if case .success(let u) = r { file = u } }
     }
 

@@ -50,12 +50,12 @@ struct PlayerProfileView: View {
                 if !p["num"].str.isEmpty {
                     Text("#\(p["num"].str)").font(.jagDisplay(compact ? 15 : 18)).foregroundStyle(.white)
                         .padding(.horizontal, 10).padding(.vertical, 4)
-                        .background(Color.jagPink, in: Capsule()).neon(.jagPink, radius: 8)
+                        .background(Color.jagBrandPink, in: Capsule()).neon(.jagPink, radius: 8)
                 }
             }
             VStack(alignment: .leading, spacing: 8) {
                 Kicker(text: p["active"].bool ? "Jaguars Academy Elite" : "Inactive player", color: p["active"].bool ? .jagCyan : .jagMute)
-                Text(p["name"].str.uppercased()).font(.jagDisplay(compact ? 24 : 32)).foregroundStyle(.white).neon(.jagPink, radius: 12)
+                Text(p["name"].str.uppercased()).font(.jagDisplay(compact ? 24 : 32)).foregroundStyle(Color.jagTitle).neon(.jagPink, radius: 12)
                     .fixedSize(horizontal: false, vertical: true)
                 FlowRow(spacing: 8) {
                     if !p["pos"].str.isEmpty { Tag(text: p["pos"].str, color: .jagPink) }
@@ -75,7 +75,7 @@ struct PlayerProfileView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(LinearGradient(colors: [Color.jagPink.opacity(0.18), Color.jagBlue.opacity(0.10), .clear],
                                    startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 26))
-        .background(Color(hex: 0x11131C), in: RoundedRectangle(cornerRadius: 26))
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 26))
         .overlay(RoundedRectangle(cornerRadius: 26).stroke(Color.jagPink.opacity(0.35)))
     }
 
@@ -109,7 +109,7 @@ struct PlayerProfileView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Label(label.uppercased(), systemImage: icon).font(.jagKicker(9.5)).foregroundStyle(c)
                         Text(value.isEmpty ? "—" : value).font(.jagNumber(24))
-                            .foregroundStyle(value.isEmpty ? Color.jagMute : Color.white)
+                            .foregroundStyle(value.isEmpty ? Color.jagMute : Color.jagTitle)
                             .lineLimit(1).minimumScaleFactor(0.6)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -187,7 +187,7 @@ struct PlayerProfileView: View {
             Text(label).font(.jagKicker(8.5)).tracking(1).foregroundStyle(Color.jagMute)
         }
         .frame(maxWidth: .infinity).padding(.vertical, 10)
-        .background(Color.white.opacity(0.035), in: RoundedRectangle(cornerRadius: 14))
+        .background(Theme.wash(0.035), in: RoundedRectangle(cornerRadius: 14))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.line))
     }
 
@@ -209,7 +209,7 @@ struct PlayerProfileView: View {
         }
         .padding(.horizontal, 12).padding(.vertical, 9)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.white.opacity(0.03), in: RoundedRectangle(cornerRadius: 12))
+        .background(Theme.wash(0.03), in: RoundedRectangle(cornerRadius: 12))
     }
 
     // MARK: High school stats

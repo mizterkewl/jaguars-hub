@@ -7,6 +7,8 @@ Native app (SwiftUI) for Mac, iPhone and iPad, for Jaguars Academy Elite Inc. On
 
 Join & Tryouts links to the official registration form on Cognito Forms, which opens in the browser, so the app never handles those details. Tryout dates are Schedule events with the type "Tryout".
 
+The app has a light and a dark look. **Appearance** in Settings (also in the Mac's View menu) offers Automatic, Light and Dark; Automatic follows the device and is the starting choice. Each device remembers its own. Colours for both looks are in `JaguarsHub/App/Theme.swift`.
+
 Orders and birth dates are for the coach only. `supabase/public-read.sql` is what enforces that; hiding a page in the app isn't enough. A new kind of record stays private until its name is added to the list in that file.
 
 Data lives in the team's Supabase project (`hub_docs`; the other `hub_*` tables are from the messaging, playbook and player accounts removed in 3.16.9), with a copy cached on each Mac in `~/Library/Application Support/Jaguars Hub` so the app works offline.

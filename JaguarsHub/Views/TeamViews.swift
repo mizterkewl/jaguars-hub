@@ -131,7 +131,7 @@ struct RosterView: View {
                 .frame(width: compact ? 34 : 42, height: compact ? 34 : 42)
                 .background(c.opacity(0.15), in: RoundedRectangle(cornerRadius: 12)).neon(c, radius: 6)
             VStack(alignment: .leading, spacing: 2) {
-                Text(value).font(.jagNumber(compact ? 18 : 22)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.6)
+                Text(value).font(.jagNumber(compact ? 18 : 22)).foregroundStyle(Color.jagTitle).lineLimit(1).minimumScaleFactor(0.6)
                 Text(label.uppercased()).font(.jagKicker(compact ? 8 : 9)).tracking(1).foregroundStyle(Color.jagMute).lineLimit(1)
             }
             Spacer(minLength: 0)
@@ -162,7 +162,7 @@ struct RosterView: View {
                     Label(compact ? sort : "Sort: \(sort)", systemImage: "arrow.up.arrow.down")
                         .font(.jagBody(12.5, weight: .semibold))
                         .padding(.horizontal, 12).padding(.vertical, 7)
-                        .background(Color.white.opacity(0.06), in: Capsule())
+                        .background(Theme.wash(0.06), in: Capsule())
                         .overlay(Capsule().stroke(Theme.line))
                 }
                 .menuStyle(.button).buttonStyle(.plain).fixedSize()
@@ -195,7 +195,7 @@ struct RosterView: View {
                 .foregroundStyle(on ? Color.white : c == .jagInk ? Color.jagInk : c)
                 .background(on ? (c == .jagInk ? Color.jagPink : c).opacity(0.85) : c.opacity(0.08), in: Capsule())
                 .overlay(Capsule().stroke(on ? Color.clear : c.opacity(0.4)))
-                .shadow(color: on ? (c == .jagInk ? Color.jagPink : c).opacity(0.6) : .clear, radius: 8)
+                .glow(color: on ? (c == .jagInk ? Color.jagPink : c).opacity(0.6) : .clear, radius: 8)
         }
         .buttonStyle(.plain)
     }
@@ -257,12 +257,12 @@ struct RosterCard: View {
                 LinearGradient(colors: [accent.opacity(hover ? 0.55 : 0.35), accent.opacity(0)], startPoint: .top, endPoint: .bottom)
                     .frame(height: compact ? 64 : 78)
                 if !p["num"].str.isEmpty {
-                    Text(p["num"].str).font(.jagDisplay(compact ? 40 : 52)).foregroundStyle(.white.opacity(hover ? 0.28 : 0.14))
+                    Text(p["num"].str).font(.jagDisplay(compact ? 40 : 52)).foregroundStyle(Color.jagTitle.opacity(hover ? 0.28 : 0.14))
                         .padding(.trailing, 12).padding(.top, 2)
                 }
                 if !active {
                     Text("INACTIVE").font(.jagKicker(8.5)).tracking(1).foregroundStyle(Color.jagMute)
-                        .padding(.horizontal, 7).padding(.vertical, 3).background(.black.opacity(0.5), in: Capsule())
+                        .padding(.horizontal, 7).padding(.vertical, 3).background(Theme.labelBacking(0.5), in: Capsule())
                         .padding(8).frame(maxWidth: .infinity, alignment: .topLeading)
                 }
             }
@@ -271,7 +271,7 @@ struct RosterCard: View {
                 .padding(.top, compact ? -46 : -58)
             VStack(spacing: 6) {
                 Text(p["name"].str).font(.jagBody(compact ? 14.5 : 16.5, weight: .bold)).lineLimit(1).minimumScaleFactor(0.75)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Color.jagTitle)
                 Text([p["pos"].str, p["ht"].str, p["wt"].str.isEmpty ? "" : p["wt"].str + " lb"].filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.jagBody(compact ? 11.5 : 12.5)).foregroundStyle(Color.jagMute).lineLimit(1)
                 HStack(spacing: 6) {
@@ -291,7 +291,7 @@ struct RosterCard: View {
                 mini("\((hs?.gp ?? 0) + jag.gp)", "GAMES", .jagCyan)
             }
             .padding(.vertical, 8)
-            .background(Color.white.opacity(0.035), in: RoundedRectangle(cornerRadius: 12))
+            .background(Theme.wash(0.035), in: RoundedRectangle(cornerRadius: 12))
             .padding(.horizontal, 10).padding(.top, 10)
             HStack(spacing: 6) {
                 Text("View profile").font(.jagBody(12, weight: .semibold))
@@ -306,7 +306,7 @@ struct RosterCard: View {
         .background(Theme.card)
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(hover ? accent : Theme.line, lineWidth: hover ? 1.5 : 1))
-        .shadow(color: hover ? accent.opacity(0.45) : .black.opacity(0.25), radius: hover ? 18 : 6, y: hover ? 8 : 3)
+        .glow(color: hover ? accent.opacity(0.45) : .black.opacity(0.25), radius: hover ? 18 : 6, y: hover ? 8 : 3)
         .offset(y: hover ? -4 : 0)
         .opacity(active ? 1 : 0.55)
         .contentShape(RoundedRectangle(cornerRadius: 22))
@@ -836,7 +836,7 @@ struct StatsView: View {
                     }
                 }
                 .padding(12)
-                .background(Color.white.opacity(0.03), in: RoundedRectangle(cornerRadius: 14))
+                .background(Theme.wash(0.03), in: RoundedRectangle(cornerRadius: 14))
                 .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.line))
             }
         }

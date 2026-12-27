@@ -24,7 +24,7 @@ struct HomeView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Kicker(text: Date().formatted(.dateTime.weekday(.wide).month(.wide).day()), color: .jagCyan)
                         HStack(spacing: 0) {
-                            Text("JAGUARS ACADEMY ELITE").font(.jagDisplay(compact ? 26 : 34)).foregroundStyle(Color.white)
+                            Text("JAGUARS ACADEMY ELITE").font(.jagDisplay(compact ? 26 : 34)).foregroundStyle(Color.jagTitle)
                                 .neon(.jagPink, radius: 16).lineLimit(2).minimumScaleFactor(0.6)
                             if !compact { WhenHoliday { Color.clear.frame(width: 150, height: 1) } }   // room for the ornaments
                         }
@@ -42,8 +42,8 @@ struct HomeView: View {
                 .background(alignment: .topTrailing) { WhenHoliday { HomeOrnaments(compact: compact).padding(.trailing, compact ? 14 : 24) } }
                 .background(LinearGradient(colors: [Color.jagPink.opacity(0.15), Color.jagBlue.opacity(0.12), .clear], startPoint: .topLeading, endPoint: .bottomTrailing),
                             in: RoundedRectangle(cornerRadius: 26))
-                .background(Color(hex: 0x11131C), in: RoundedRectangle(cornerRadius: 26))
-                .overlay(RoundedRectangle(cornerRadius: 26).stroke(Color.white.opacity(0.12)))
+                .background(Theme.panel, in: RoundedRectangle(cornerRadius: 26))
+                .overlay(RoundedRectangle(cornerRadius: 26).stroke(Theme.wash(0.12)))
                 AnnouncementsSection()
                 JoinBanner()
                 TileRow(spacing: 12, compactColumns: 2) {
@@ -366,7 +366,7 @@ struct RemindersView: View {
             dateBadge(r["date"].str, c, size: 1.25)
             VStack(alignment: .leading, spacing: 6) {
                 Kicker(text: "Next up · " + countdown(r["date"].str), color: c)
-                Text(r["title"].str).font(.jagDisplay(compact ? 17 : 20)).foregroundStyle(.white).neon(c, radius: 10)
+                Text(r["title"].str).font(.jagDisplay(compact ? 17 : 20)).foregroundStyle(Color.jagTitle).neon(c, radius: 10)
                     .fixedSize(horizontal: false, vertical: true)
                 if !r["details"].str.isEmpty {
                     Text(r["details"].str).font(.jagBody(13.5)).foregroundStyle(Color.jagMute).fixedSize(horizontal: false, vertical: true)
@@ -377,7 +377,7 @@ struct RemindersView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(LinearGradient(colors: [c.opacity(0.18), Color.jagPink.opacity(0.08), .clear], startPoint: .topLeading, endPoint: .bottomTrailing),
                     in: RoundedRectangle(cornerRadius: 24))
-        .background(Color(hex: 0x11131C), in: RoundedRectangle(cornerRadius: 24))
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 24))
         .overlay(RoundedRectangle(cornerRadius: 24).stroke(c.opacity(0.45)))
         .contentShape(Rectangle())
         .onTapGesture { if hub.role.isCoach { editing = r } }
@@ -400,7 +400,7 @@ struct RemindersView: View {
                         .foregroundStyle(on ? Color.white : c)
                         .background(on ? c.opacity(0.85) : c.opacity(0.10), in: Capsule())
                         .overlay(Capsule().stroke(c.opacity(on ? 0 : 0.45)))
-                        .shadow(color: on ? c.opacity(0.6) : .clear, radius: 8)
+                        .glow(color: on ? c.opacity(0.6) : .clear, radius: 8)
                     }
                     .buttonStyle(.plain)
                 }
@@ -412,13 +412,13 @@ struct RemindersView: View {
         let d = Dates.day(s)
         return VStack(spacing: 1) {
             Text((d?.formatted(.dateTime.month(.abbreviated)) ?? "").uppercased()).font(.jagKicker(10 * k)).foregroundStyle(c)
-            Text(d?.formatted(.dateTime.day()) ?? "—").font(.jagDisplay(22 * k)).foregroundStyle(.white)
+            Text(d?.formatted(.dateTime.day()) ?? "—").font(.jagDisplay(22 * k)).foregroundStyle(Color.jagTitle)
             Text((d?.formatted(.dateTime.weekday(.abbreviated)) ?? "").uppercased()).font(.jagKicker(8.5 * k)).foregroundStyle(Color.jagMute)
         }
         .frame(width: 58 * k, height: 66 * k)
         .background(c.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(c.opacity(0.5)))
-        .shadow(color: c.opacity(0.35), radius: 8)
+        .glow(color: c.opacity(0.35), radius: 8)
     }
 
     func card(_ r: Doc, past: Bool) -> some View {
@@ -451,7 +451,7 @@ struct RemindersView: View {
         }
         .padding(compact ? 12 : 14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.white.opacity(0.035), in: RoundedRectangle(cornerRadius: 18))
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 18))
         .overlay(alignment: .leading) {
             UnevenRoundedRectangle(topLeadingRadius: 18, bottomLeadingRadius: 18).fill(c).frame(width: 3).neon(c, radius: 5)
         }

@@ -27,6 +27,10 @@ struct JaguarsHubApp: App {
         .windowToolbarStyle(.unified(showsTitle: false))
         .commands {
             CommandGroup(replacing: .newItem) {}
+            CommandGroup(before: .toolbar) {
+                AppearancePicker()
+                Divider()
+            }
             CommandMenu("Team") {
                 Button("Sync Now") { Task { await hub.sync() } }
                     .keyboardShortcut("r")

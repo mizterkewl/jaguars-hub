@@ -24,7 +24,7 @@ struct RootView: View {
         }
         .font(.jagBody(14))
         .foregroundStyle(Color.jagInk)
-        .preferredColorScheme(.dark)
+        .followsAppearanceSetting()
         .task { await hub.start() }
         .onChange(of: hub.role) { r in
             if !Section.visible(for: r).contains(nav.section ?? .home) { nav.section = Section.visible(for: r).first }
@@ -124,13 +124,13 @@ struct MainView: View {
                     .frame(width: 32, height: 24)
                     .background {
                         if on {
-                            Capsule().fill(LinearGradient(colors: [Color.jagPink, Color(hex: 0xB06BFF)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                                .shadow(color: Color.jagPink.opacity(0.55), radius: 8)
+                            Capsule().fill(LinearGradient(colors: [Color.jagPink, .jagPurple], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                .glow(color: Color.jagPink.opacity(0.55), radius: 8)
                         }
                     }
                 Text(s.title).font(.jagBody(14, weight: on ? .semibold : .regular))
-                    .foregroundStyle(on ? Color.white : Color.jagInk.opacity(0.88))
-                    .shadow(color: on ? Color.jagPink.opacity(0.7) : .clear, radius: 6)
+                    .foregroundStyle(on ? Color.jagTitle : Color.jagInk.opacity(0.88))
+                    .glow(color: on ? Color.jagPink.opacity(0.7) : .clear, radius: 6)
                     .lineLimit(1).minimumScaleFactor(0.85)
                 Spacer()
             }
@@ -140,7 +140,7 @@ struct MainView: View {
                     RoundedRectangle(cornerRadius: 12)
                         .fill(LinearGradient(colors: [Color.jagPink.opacity(0.26), Color.jagBlue.opacity(0.15)], startPoint: .leading, endPoint: .trailing))
                         .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.jagPink.opacity(0.4)))
-                        .shadow(color: Color.jagPink.opacity(0.28), radius: 10)
+                        .glow(color: Color.jagPink.opacity(0.28), radius: 10)
                 }
             }
             .contentShape(Rectangle())
@@ -196,7 +196,7 @@ struct SidebarFooter: View {
             }
         }
         .padding(12)
-        .background(Color.white.opacity(0.03), in: RoundedRectangle(cornerRadius: 14))
+        .background(Theme.wash(0.03), in: RoundedRectangle(cornerRadius: 14))
         .snowCap(radius: 14, color: .jagCyan, icicles: 7, seed: 3)
         .padding(10)
     }
@@ -252,22 +252,30 @@ struct SettingsView: View {
     @AppStorage(Holiday.settingKey) private var holiday = true
     var body: some View {
         Form {
-            LabeledContent("Signed in as", value: hub.email.isEmpty ? "Not signed in" : hub.email)
-            LabeledContent("Role", value: hub.demo ? "Demo coach" : hub.role.isCoach ? "Coach" : "Visitor")
-            if hub.demo { Text("Orders are samples. Your changes stay on this device and are cleared when you sign out.").foregroundStyle(Color.jagMute) }
-            LabeledContent("Data folder") {
-                #if os(macOS)
-                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([AppPaths.dir]) }
-                #else
-                Text(AppPaths.dir.lastPathComponent).foregroundStyle(Color.jagMute)
-                #endif
+            Group {
+                LabeledContent("Signed in as", value: hub.email.isEmpty ? "Not signed in" : hub.email)
+                LabeledContent("Role", value: hub.demo ? "Demo coach" : hub.role.isCoach ? "Coach" : "Visitor")
+                if hub.demo { Text("Orders are samples. Your changes stay on this device and are cleared when you sign out.").foregroundStyle(Color.jagMute) }
+                LabeledContent("Data folder") {
+                    #if os(macOS)
+                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([AppPaths.dir]) }
+                    #else
+                    Text(AppPaths.dir.lastPathComponent).foregroundStyle(Color.jagMute)
+                    #endif
+                }
+                AppearancePicker()
+                if Holiday.inSeason() { Toggle("Christmas lights and snow", isOn: $holiday) }
+                Link("Privacy Policy", destination: Legal.privacy)
+                Link("Contact thejaeinc@gmail.com", destination: Legal.contact)
             }
-            if Holiday.inSeason() { Toggle("Christmas lights and snow", isOn: $holiday) }
-            Link("Privacy Policy", destination: Legal.privacy)
-            Link("Contact thejaeinc@gmail.com", destination: Legal.contact)
+            .jagFormRows()
         }
         .font(.jagBody(13))
+        #if os(macOS)
         .padding(20)
-        .preferredColorScheme(.dark)
+        #else
+        .scrollContentBackground(.hidden)
+        #endif
+        .background(Theme.sheet.ignoresSafeArea())
     }
 }

@@ -17,9 +17,9 @@ struct SignInView: View {
             }
             .padding(30)
             .frame(maxWidth: 410)
-            .background(Color(hex: 0x0F111A), in: RoundedRectangle(cornerRadius: 22))
+            .background(Color(light: 0xE9EDF5, dark: 0x0F111A), in: RoundedRectangle(cornerRadius: 22))
             .overlay(RoundedRectangle(cornerRadius: 22).stroke(Color.jagPink, lineWidth: 1))
-            .shadow(color: .jagPink.opacity(0.35), radius: 40)
+            .glow(color: .jagPink.opacity(0.35), radius: 40)
             .padding(.horizontal, 18)
         }
     }

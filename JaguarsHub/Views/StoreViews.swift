@@ -50,10 +50,10 @@ struct ProductImage: View {
     let p: Store.Product
     var body: some View {
         ZStack {
-            LinearGradient(colors: [(Store.catColor[p.cat] ?? .jagPink).opacity(0.35), Color(hex: 0x0B0D14)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            LinearGradient(colors: [(Store.catColor[p.cat] ?? .jagPink).opacity(0.35), Theme.tile], startPoint: .topLeading, endPoint: .bottomTrailing)
             if !p.photo.isEmpty, let u = URL(string: Store.site + p.photo) {
                 AsyncImage(url: u) { phase in
-                    if let img = phase.image { img.resizable().scaledToFill() } else { Image(systemName: p.icon).font(.system(size: 34)).foregroundStyle(.white.opacity(0.5)) }
+                    if let img = phase.image { img.resizable().scaledToFill() } else { Image(systemName: p.icon).font(.system(size: 34)).foregroundStyle(Color.jagTitle.opacity(0.5)) }
                 }
             } else if !p.asset.isEmpty {
                 MediaImage(id: p.asset)
@@ -119,12 +119,12 @@ struct OrdersView: View {
                     AsyncImage(url: URL(string: Store.site + f)) { $0.image?.resizable().scaledToFill() }
                         .frame(width: 92, height: 116).clipShape(RoundedRectangle(cornerRadius: 16))
                         .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.jagPink.opacity(0.5)))
-                        .shadow(color: .black.opacity(0.5), radius: 8)
+                        .glow(color: .black.opacity(0.5), radius: 8)
                 }
             }
             VStack(alignment: .leading, spacing: 8) {
                 Kicker(text: "Official team gear", color: .jagCyan)
-                Text("REP THE JAGUARS").font(.jagDisplay(compact ? 24 : 30)).foregroundStyle(.white).neon(.jagPink, radius: 14)
+                Text("REP THE JAGUARS").font(.jagDisplay(compact ? 24 : 30)).foregroundStyle(Color.jagTitle).neon(.jagPink, radius: 14)
                 if !compact {
                     Text("Official Jaguars Academy Elite gear in pink, blue and black. Families send order requests from jaguarshq.com; track and confirm them here.")
                         .font(.jagBody(13.5)).foregroundStyle(Color.jagMute).fixedSize(horizontal: false, vertical: true)
@@ -142,8 +142,8 @@ struct OrdersView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(LinearGradient(colors: [Color.jagPink.opacity(0.16), Color.jagBlue.opacity(0.10), .clear], startPoint: .topLeading, endPoint: .bottomTrailing),
                     in: RoundedRectangle(cornerRadius: 26))
-        .background(Color(hex: 0x11131C), in: RoundedRectangle(cornerRadius: 26))
-        .overlay(RoundedRectangle(cornerRadius: 26).stroke(Color.white.opacity(0.12)))
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 26))
+        .overlay(RoundedRectangle(cornerRadius: 26).stroke(Theme.wash(0.12)))
     }
 
     var summary: some View {
@@ -297,7 +297,7 @@ struct OrdersView: View {
         return VStack(alignment: .leading, spacing: 8) {
             ProductImage(p: p).frame(height: 150).frame(maxWidth: .infinity)
                 .clipShape(RoundedRectangle(cornerRadius: 14))
-                .overlay(alignment: .topLeading) { if !p.tag.isEmpty { Tag(text: p.tag, color: c).padding(8).background(.black.opacity(0.35), in: Capsule()).padding(6) } }
+                .overlay(alignment: .topLeading) { if !p.tag.isEmpty { Tag(text: p.tag, color: c).padding(8).background(Theme.labelBacking(0.35), in: Capsule()).padding(6) } }
             HStack(alignment: .firstTextBaseline) {
                 Text(p.name).font(.jagBody(14, weight: .bold)).lineLimit(2)
                 Spacer()
@@ -317,7 +317,7 @@ struct OrdersView: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background(Color.white.opacity(0.035), in: RoundedRectangle(cornerRadius: 18))
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 18))
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.line).allowsHitTesting(false))
     }
 
@@ -342,8 +342,8 @@ struct OrdersView: View {
             HomeSection(title: "Payment & Contact", icon: "creditcard.fill", color: .jagGreen) { EmptyView() } content: {
                 Text("Families pay after Coach Steve confirms sizes and the total, with the player's name and \"gear\" in the note.")
                     .font(.jagBody(12.5)).foregroundStyle(Color.jagMute).fixedSize(horizontal: false, vertical: true)
-                payRow("$", "Cash App", Store.cashTag, Store.cashURL, Color(hex: 0x00D632))
-                payRow("V", "Venmo", Store.venmo, Store.venmoURL, Color(hex: 0x008CFF))
+                payRow("$", "Cash App", Store.cashTag, Store.cashURL, Color(light: 0x0B7A2A, dark: 0x00D632))
+                payRow("V", "Venmo", Store.venmo, Store.venmoURL, Color(light: 0x0062BD, dark: 0x008CFF))
                 payRow("@", "Order email", Store.email, "mailto:" + Store.email, .jagPink)
                 payRow("★", "Fan store", "Prep Sportswear", Store.fanStore, .jagGold)
             }
@@ -353,7 +353,7 @@ struct OrdersView: View {
     func payRow(_ icon: String, _ name: String, _ handle: String, _ url: String, _ c: Color) -> some View {
         HStack(spacing: 12) {
             Text(icon).font(.system(size: 18, weight: .heavy)).foregroundStyle(.white)
-                .frame(width: 38, height: 38).background(c, in: RoundedRectangle(cornerRadius: 11)).shadow(color: c.opacity(0.6), radius: 8)
+                .frame(width: 38, height: 38).background(c, in: RoundedRectangle(cornerRadius: 11)).glow(color: c.opacity(0.6), radius: 8)
             VStack(alignment: .leading, spacing: 1) {
                 Text(name.uppercased()).font(.jagKicker(8.5)).tracking(1.2).foregroundStyle(c)
                 Text(handle).font(.jagBody(14, weight: .bold)).textSelection(.enabled)
@@ -390,37 +390,40 @@ struct OrderRequestEditor: View {
         VStack(spacing: 0) {
             Text("NEW ORDER REQUEST").font(.jagDisplay(18)).neon(.jagPink, radius: 8).padding(.top, 20)
             Form {
-                SwiftUI.Section("Items") {
-                    ForEach($items) { $item in
-                        #if os(iOS)
-                        VStack(alignment: .leading, spacing: 8) {
-                            productPicker($item.name)
-                            HStack { itemOptions($item) }
+                Group {
+                    SwiftUI.Section("Items") {
+                        ForEach($items) { $item in
+                            #if os(iOS)
+                            VStack(alignment: .leading, spacing: 8) {
+                                productPicker($item.name)
+                                HStack { itemOptions($item) }
+                            }
+                            #else
+                            HStack {
+                                productPicker($item.name)
+                                itemOptions($item)
+                            }
+                            #endif
                         }
-                        #else
                         HStack {
-                            productPicker($item.name)
-                            itemOptions($item)
+                            Button { items.append(Item()) } label: { Label("Add Item", systemImage: "plus") }.buttonStyle(.jag(.jagBlue, prominent: false, compact: true))
+                            Spacer()
+                            Text("Total \(Store.money(total))").font(.jagNumber(20)).foregroundStyle(Color.jagGold)
                         }
-                        #endif
                     }
-                    HStack {
-                        Button { items.append(Item()) } label: { Label("Add Item", systemImage: "plus") }.buttonStyle(.jag(.jagBlue, prominent: false, compact: true))
-                        Spacer()
-                        Text("Total \(Store.money(total))").font(.jagNumber(20)).foregroundStyle(Color.jagGold)
+                    SwiftUI.Section("Family") {
+                        TextField("Parent name (optional)", text: $parent)
+                        Picker("Player", selection: $player) {
+                            Text("Choose…").tag("")
+                            ForEach(hub.players.filter { $0["active"].bool }) { Text($0["name"].str).tag($0["name"].str) }
+                        }
+                        TextField("Phone (optional)", text: $phone)
+                        TextField("Email (optional)", text: $email)
+                        TextField("Notes (name on the back, shoe size, pickup)", text: $notes, axis: .vertical).lineLimit(2...4)
+                        Picker("Status", selection: $status) { ForEach(Store.statuses, id: \.self) { Text($0) } }
                     }
                 }
-                SwiftUI.Section("Family") {
-                    TextField("Parent name (optional)", text: $parent)
-                    Picker("Player", selection: $player) {
-                        Text("Choose…").tag("")
-                        ForEach(hub.players.filter { $0["active"].bool }) { Text($0["name"].str).tag($0["name"].str) }
-                    }
-                    TextField("Phone (optional)", text: $phone)
-                    TextField("Email (optional)", text: $email)
-                    TextField("Notes (name on the back, shoe size, pickup)", text: $notes, axis: .vertical).lineLimit(2...4)
-                    Picker("Status", selection: $status) { ForEach(Store.statuses, id: \.self) { Text($0) } }
-                }
+                .jagFormRows()
             }
             .formStyle(.grouped).scrollContentBackground(.hidden).font(.jagBody(13.5))
             HStack {
@@ -435,7 +438,6 @@ struct OrderRequestEditor: View {
         .frame(width: 640, height: 600)
         #endif
         .background(JagBackground())
-        .preferredColorScheme(.dark)
     }
 
     private func productPicker(_ product: Binding<String>) -> some View {

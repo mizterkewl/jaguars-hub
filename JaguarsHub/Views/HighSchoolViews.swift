@@ -265,7 +265,7 @@ struct HSSeasonRow: View {
             }
         }
         .padding(12)
-        .background(Color.white.opacity(0.03), in: RoundedRectangle(cornerRadius: 14))
+        .background(Theme.wash(0.03), in: RoundedRectangle(cornerRadius: 14))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.line))
     }
 

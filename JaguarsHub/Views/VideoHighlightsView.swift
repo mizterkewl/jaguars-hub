@@ -33,7 +33,7 @@ struct VideoHighlightsSection: View {
             HStack(spacing: 10) {
                 Image(systemName: "play.rectangle.fill").font(.system(size: 18, weight: .bold)).foregroundStyle(Color.jagPink)
                     .neon(.jagPink, radius: 6)
-                Text("VIDEO HIGHLIGHTS").font(.jagDisplay(compact ? 15 : 17)).foregroundStyle(.white).neon(.jagPink, radius: 8)
+                Text("VIDEO HIGHLIGHTS").font(.jagDisplay(compact ? 15 : 17)).foregroundStyle(Color.jagTitle).neon(.jagPink, radius: 8)
                 if !all.isEmpty { Text("\(all.count)").font(.jagBody(12, weight: .bold)).foregroundStyle(Color.jagMute) }
                 Spacer()
                 Button { adding = true } label: { Label(compact ? "Add" : "Add Highlight", systemImage: "plus") }
@@ -118,7 +118,7 @@ struct VideoHighlightsSection: View {
             HStack(spacing: 14) {
                 Image(systemName: "video.badge.plus").font(.system(size: 26)).foregroundStyle(Color.jagPink)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Add the first highlight").font(.jagBody(15, weight: .bold)).foregroundStyle(.white)
+                    Text("Add the first highlight").font(.jagBody(15, weight: .bold)).foregroundStyle(Color.jagTitle)
                     Text("Upload a clip or paste a YouTube, Hudl or Instagram link, and tag the player.")
                         .font(.jagBody(12.5)).foregroundStyle(Color.jagMute).fixedSize(horizontal: false, vertical: true)
                 }
@@ -140,9 +140,9 @@ struct VideoHighlightsSection: View {
             }
             .padding(.leading, photo == nil ? 12 : 5).padding(.trailing, 12).padding(.vertical, 5)
             .foregroundStyle(on ? Color.white : Color.jagInk)
-            .background(on ? Color.jagPink.opacity(0.85) : Color.white.opacity(0.06), in: Capsule())
+            .background(on ? Color.jagPink.opacity(0.85) : Theme.wash(0.06), in: Capsule())
             .overlay(Capsule().stroke(on ? Color.clear : Theme.line))
-            .shadow(color: on ? Color.jagPink.opacity(0.6) : .clear, radius: 8)
+            .glow(color: on ? Color.jagPink.opacity(0.6) : .clear, radius: 8)
         }
         .buttonStyle(.plain)
     }
@@ -175,7 +175,7 @@ struct VideoCard: View {
             }
             .frame(width: width, height: width * 9 / 16)
             VStack(alignment: .leading, spacing: 6) {
-                Text(VideoLinks.title(v)).font(.jagBody(14, weight: .bold)).foregroundStyle(.white).lineLimit(1)
+                Text(VideoLinks.title(v)).font(.jagBody(14, weight: .bold)).foregroundStyle(Color.jagTitle).lineLimit(1)
                 HStack(spacing: 6) {
                     if showPlayer, let p {
                         Avatar(name: p["name"].str, photo: p["photo"].str, size: 20)
@@ -193,7 +193,7 @@ struct VideoCard: View {
         .background(Theme.card)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(hover ? Color.jagPink : Theme.line, lineWidth: hover ? 1.5 : 1))
-        .shadow(color: hover ? Color.jagPink.opacity(0.45) : .black.opacity(0.25), radius: hover ? 16 : 5, y: hover ? 6 : 2)
+        .glow(color: hover ? Color.jagPink.opacity(0.45) : .black.opacity(0.25), radius: hover ? 16 : 5, y: hover ? 6 : 2)
         .offset(y: hover ? -3 : 0)
         .contentShape(RoundedRectangle(cornerRadius: 16))
         .onHover { h in withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) { hover = h } }
@@ -275,6 +275,7 @@ struct VideoPlayerSheet: View {
             }
             .padding(12)
         }
+        .background(Theme.sheet.ignoresSafeArea())
         .confirmationDialog("Delete this video?", isPresented: $confirming, titleVisibility: .visible) {
             Button("Delete Video", role: .destructive) { dismiss(); onDelete?() }
         } message: {

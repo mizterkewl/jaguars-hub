@@ -191,6 +191,7 @@ struct MediaDetail: View {
             .padding(12)
             if doc.collection == "gallery" && hub.role.isCoach { quickTags }
         }
+        .background(Theme.sheet.ignoresSafeArea())
         .onAppear { caption = doc["caption"].str }
     }
 
@@ -212,7 +213,7 @@ struct MediaDetail: View {
                                 .font(.jagBody(12, weight: on ? .bold : .medium))
                         }
                         .padding(.horizontal, 8).padding(.vertical, 4)
-                        .background(on ? Color.jagBlue : Color.white.opacity(0.06), in: Capsule())
+                        .background(on ? Color.jagBlue : Theme.wash(0.06), in: Capsule())
                         .foregroundStyle(on ? Color.white : Color.jagInk)
                     }
                     .buttonStyle(.plain)
@@ -312,6 +313,7 @@ struct NewsView: View {
                     Button("Done") { viewingPhoto = nil }.keyboardShortcut(.cancelAction)
                 }.padding(12)
             }
+            .background(Theme.sheet.ignoresSafeArea())
         }
         .confirmDelete("this post", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
             if let d = deleting { hub.delete(d.path) }

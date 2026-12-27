@@ -52,10 +52,10 @@ struct AnnouncementsSection: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(LinearGradient(colors: [Color.jagGold.opacity(0.12), Color.jagPink.opacity(0.08), .clear],
                                    startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 24))
-        .background(Color(hex: 0x11131C), in: RoundedRectangle(cornerRadius: 24))
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 24))
         .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color.jagGold.opacity(0.45)))
         .snowCap(radius: 24, color: .jagGold, icicles: compact ? 7 : 12, seed: 21)
-        .shadow(color: .jagGold.opacity(0.18), radius: 22)
+        .glow(color: .jagGold.opacity(0.18), radius: 22)
         .sheet(isPresented: $creating) { AnnouncementEditor(doc: nil) }
         .sheet(item: $editing) { AnnouncementEditor(doc: $0) }
         .confirmationDialog("Delete this announcement?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
@@ -126,7 +126,7 @@ struct AnnouncementsSection: View {
             }
         }
         .padding(compact ? 12 : 14)
-        .background(Color.white.opacity(0.035), in: RoundedRectangle(cornerRadius: 16))
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.line))
         .opacity(expired(d) ? 0.55 : 1)
     }

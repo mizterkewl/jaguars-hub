@@ -31,7 +31,7 @@ struct PlayerPhotosSection: View {
                     HStack(spacing: 14) {
                         Image(systemName: "photo.badge.plus").font(.system(size: 26)).foregroundStyle(Color.jagBlue)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("No tagged photos yet").font(.jagBody(15, weight: .bold)).foregroundStyle(.white)
+                            Text("No tagged photos yet").font(.jagBody(15, weight: .bold)).foregroundStyle(Color.jagTitle)
                             Text("Pick this player's photos from the Gallery and they'll show up here.")
                                 .font(.jagBody(12.5)).foregroundStyle(Color.jagMute).fixedSize(horizontal: false, vertical: true)
                         }
@@ -77,7 +77,7 @@ struct PhotoTile: View {
             .overlay { MediaImage(id: g["asset"].str).scaleEffect(hover ? 1.06 : 1) }
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(hover ? Color.jagBlue : Theme.line, lineWidth: hover ? 1.5 : 1))
-            .shadow(color: hover ? Color.jagBlue.opacity(0.5) : .clear, radius: 10)
+            .glow(color: hover ? Color.jagBlue.opacity(0.5) : .clear, radius: 10)
             .contentShape(Rectangle())
             .onHover { h in withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) { hover = h } }
     }
@@ -108,7 +108,7 @@ struct PhotoTagger: View {
             HStack(spacing: 10) {
                 Avatar(name: hub.playerName(pid), photo: hub.doc("players/" + pid)?["photo"].str ?? "", size: 34)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("TAG PHOTOS").font(.jagDisplay(15)).foregroundStyle(.white).neon(.jagBlue, radius: 6)
+                    Text("TAG PHOTOS").font(.jagDisplay(15)).foregroundStyle(Color.jagTitle).neon(.jagBlue, radius: 6)
                     Text("Tap the photos \(hub.playerName(pid)) is in").font(.jagBody(12)).foregroundStyle(Color.jagMute).lineLimit(1)
                 }
                 Spacer()

@@ -49,7 +49,7 @@ struct JoinView: View {
     var hero: some View {
         VStack(alignment: .leading, spacing: 12) {
             Kicker(text: "Co-op City, Bronx", color: .jagCyan)
-            Text("JOIN THE JAGUARS").font(.jagDisplay(compact ? 26 : 34)).foregroundStyle(.white).neon(.jagPink, radius: 16)
+            Text("JOIN THE JAGUARS").font(.jagDisplay(compact ? 26 : 34)).foregroundStyle(Color.jagTitle).neon(.jagPink, radius: 16)
                 .fixedSize(horizontal: false, vertical: true)
             Text("A Bronx youth travel basketball program for boys ages 13 to 19, plus a Post-Grad summer team for Jaguars alumni ages 18 to 20. We train hard, play hard, and get every player ready for the classroom, the college court and life.")
                 .font(.jagBody(14.5)).foregroundStyle(Color.jagMute).fixedSize(horizontal: false, vertical: true)
@@ -72,8 +72,8 @@ struct JoinView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(LinearGradient(colors: [Color.jagPink.opacity(0.18), Color.jagBlue.opacity(0.12), .clear], startPoint: .topLeading, endPoint: .bottomTrailing),
                     in: RoundedRectangle(cornerRadius: 26))
-        .background(Color(hex: 0x11131C), in: RoundedRectangle(cornerRadius: 26))
-        .overlay(RoundedRectangle(cornerRadius: 26).stroke(Color.white.opacity(0.12)))
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 26))
+        .overlay(RoundedRectangle(cornerRadius: 26).stroke(Theme.wash(0.12)))
     }
 
     // MARK: Tryout dates
