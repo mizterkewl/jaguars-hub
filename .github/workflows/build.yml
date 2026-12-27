@@ -3,7 +3,8 @@ on: { push: { branches: [join-tryouts-preview] } }
 permissions: { contents: read }
 jobs:
   shots:
-    runs-on: macos-26-intel
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-15-intel] } }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v7
@@ -11,6 +12,8 @@ jobs:
       - name: Build and capture
         run: |
           set -x
+          xcodebuild -version; ls -d /Applications/Xcode*
+          X=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1); [ -n "$X" ] && sudo xcode-select -s "$X"
           xcrun simctl list devices available | grep -E "iPhone|iPad" | head -30
           PH=$(xcrun simctl list devices available | grep -E "iPhone 1[67]" | head -1 | grep -oE "[0-9A-F-]{36}")
           PAD=$(xcrun simctl list devices available | grep -E "iPad (Air|Pro)" | head -1 | grep -oE "[0-9A-F-]{36}")
@@ -38,4 +41,4 @@ jobs:
           done
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: shots, path: shots, retention-days: 1 }
+        with: { name: 'shots-${{ matrix.os }}', path: shots, retention-days: 1 }
