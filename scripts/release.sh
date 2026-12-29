@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Release Jaguars Hub: one build, installed on this Mac AND published on GitHub, with the same version.
+# Release Jaguars Team Hub: one build, installed on this Mac AND published on GitHub, with the same version.
 #
 #   scripts/release.sh 3.1.0 "What changed in this version"
 #   scripts/release.sh --install-only      # put the latest GitHub release on this Mac
@@ -11,7 +11,8 @@
 set -euo pipefail
 
 REPO="mizterkewl/jaguars-hub"
-APP_NAME="Jaguars Hub"
+APP_NAME="Jaguars Team Hub"
+OLD_NAME="Jaguars Hub"   # its name up to 3.18.0
 ROOT="${0:A:h:h}"
 PBX="$ROOT/JaguarsHub.xcodeproj/project.pbxproj"
 WORK="$(mktemp -d -t jaguarshub-release)"
@@ -49,10 +50,11 @@ publish_release() {   # publish_release <tag> <title> <notes> <file...>
 install_zip() {   # install_zip <zip>: replace the app in /Applications with the one in the zip
   ditto -x -k "$1" "$WORK/unzipped"
   codesign --verify "$WORK/unzipped/$APP_NAME.app"
-  osascript -e "quit app \"$APP_NAME\"" >/dev/null 2>&1 || true
+  osascript -e 'quit app id "com.jaguarshq.teamhub"' >/dev/null 2>&1 || true
   sleep 1
   rm -rf "/Applications/$APP_NAME.app"
   ditto "$WORK/unzipped/$APP_NAME.app" "/Applications/$APP_NAME.app"
+  rm -rf "/Applications/$OLD_NAME.app"   # don't leave a second copy under the old name
   # Replacing the app in place leaves macOS showing a stale (blank) cached icon; re-register it
   # and restart the Dock so Finder and the Dock pick up the icon of the new copy.
   /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f -R -trusted "/Applications/$APP_NAME.app" || true
@@ -83,7 +85,7 @@ echo "Version $VERSION (build $BUILD)"
 # 2. Universal Mac build and zip
 xcodebuild -project JaguarsHub.xcodeproj -scheme JaguarsHub -configuration Release -destination 'generic/platform=macOS' \
   -derivedDataPath "$WORK/dd" ONLY_ACTIVE_ARCH=NO ARCHS="arm64 x86_64" build -quiet
-ZIP="$WORK/Jaguars-Hub-$VERSION-mac.zip"
+ZIP="$WORK/Jaguars-Team-Hub-$VERSION-mac.zip"
 ditto -c -k --sequesterRsrc --keepParent "$WORK/dd/Build/Products/Release/$APP_NAME.app" "$ZIP"
 
 # 2b. iPhone/iPad build, packed as an unsigned .ipa (a sideloading tool signs it with your Apple ID)
@@ -91,7 +93,7 @@ xcodebuild -project JaguarsHub.xcodeproj -scheme JaguarsHub -configuration Relea
   -derivedDataPath "$WORK/dd" CODE_SIGNING_ALLOWED=NO build -quiet
 mkdir -p "$WORK/ipa/Payload"
 ditto "$WORK/dd/Build/Products/Release-iphoneos/$APP_NAME.app" "$WORK/ipa/Payload/$APP_NAME.app"
-IPA="$WORK/Jaguars-Hub-$VERSION-ios.ipa"
+IPA="$WORK/Jaguars-Team-Hub-$VERSION-ios.ipa"
 (cd "$WORK/ipa" && zip -qry "$IPA" Payload)
 
 # 3. This Mac gets the exact zip that goes on GitHub
@@ -104,14 +106,14 @@ git tag "v$VERSION"
 RELEASE_NOTES="$NOTES
 
 ### Install on a Mac
-Download **Jaguars-Hub-$VERSION-mac.zip**, open it and drag **$APP_NAME.app** into **Applications**. The first time only, right-click the app, choose **Open**, then **Open** again.
+Download **Jaguars-Team-Hub-$VERSION-mac.zip**, open it and drag **$APP_NAME.app** into **Applications**. The first time only, right-click the app, choose **Open**, then **Open** again.
 
 ### Install on iPhone or iPad
-Download **Jaguars-Hub-$VERSION-ios.ipa** and install it with a sideloading tool such as [Sideloadly](https://sideloadly.io) or [AltStore](https://altstore.io), signing in with your own Apple ID. With a free Apple ID the app must be refreshed every 7 days. Needs iOS/iPadOS 18 or later."
+Download **Jaguars-Team-Hub-$VERSION-ios.ipa** and install it with a sideloading tool such as [Sideloadly](https://sideloadly.io) or [AltStore](https://altstore.io), signing in with your own Apple ID. With a free Apple ID the app must be refreshed every 7 days. Needs iOS/iPadOS 18 or later."
 
 if ! { retry git push -q origin main "v$VERSION" && publish_release "v$VERSION" "$APP_NAME $VERSION" "$RELEASE_NOTES" "$ZIP" "$IPA"; }; then
   # Keep the two downloads so the release can be finished without building again.
-  KEEP="$HOME/Downloads/Jaguars-Hub-$VERSION-unpublished"
+  KEEP="$HOME/Downloads/Jaguars-Team-Hub-$VERSION-unpublished"
   mkdir -p "$KEEP" && cp "$ZIP" "$IPA" "$KEEP/"
   open "/Applications/$APP_NAME.app"
   echo "NOT PUBLISHED: $VERSION is on this Mac, but not released on GitHub. The downloads are in $KEEP"

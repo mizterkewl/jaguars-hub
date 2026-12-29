@@ -7,7 +7,7 @@
 	objects = {
 
 /* Begin PBXFileReference section */
-		A10000000000000000000001 /* Jaguars Hub.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Jaguars Hub.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000001 /* Jaguars Team Hub.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Jaguars Team Hub.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -20,7 +20,7 @@
 
 /* Begin PBXGroup section */
 		A10000000000000000000004 = {isa = PBXGroup; children = ( A10000000000000000000002 /* JaguarsHub */, A10000000000000000000005 /* Products */, ); sourceTree = "<group>"; };
-		A10000000000000000000005 /* Products */ = {isa = PBXGroup; children = ( A10000000000000000000001 /* Jaguars Hub.app */, ); name = Products; sourceTree = "<group>"; };
+		A10000000000000000000005 /* Products */ = {isa = PBXGroup; children = ( A10000000000000000000001 /* Jaguars Team Hub.app */, ); name = Products; sourceTree = "<group>"; };
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -33,7 +33,7 @@
 			fileSystemSynchronizedGroups = ( A10000000000000000000002 /* JaguarsHub */, );
 			name = JaguarsHub;
 			productName = JaguarsHub;
-			productReference = A10000000000000000000001 /* Jaguars Hub.app */;
+			productReference = A10000000000000000000001 /* Jaguars Team Hub.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -102,7 +102,7 @@
 				CURRENT_PROJECT_VERSION = 48;
 				ENABLE_HARDENED_RUNTIME = NO;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = "Jaguars Hub";
+				INFOPLIST_KEY_CFBundleDisplayName = "Jaguars Team Hub";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.sports";
@@ -110,7 +110,7 @@
 				LD_RUNPATH_SEARCH_PATHS = ( "$(inherited)", "@executable_path/../Frameworks", );
 				MARKETING_VERSION = 3.18.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.jaguarshq.teamhub;
-				PRODUCT_NAME = "Jaguars Hub";
+				PRODUCT_NAME = "Jaguars Team Hub";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
 				SDKROOT = auto;
@@ -136,7 +136,7 @@
 				CURRENT_PROJECT_VERSION = 48;
 				ENABLE_HARDENED_RUNTIME = NO;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = "Jaguars Hub";
+				INFOPLIST_KEY_CFBundleDisplayName = "Jaguars Team Hub";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.sports";
@@ -144,7 +144,7 @@
 				LD_RUNPATH_SEARCH_PATHS = ( "$(inherited)", "@executable_path/../Frameworks", );
 				MARKETING_VERSION = 3.18.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.jaguarshq.teamhub;
-				PRODUCT_NAME = "Jaguars Hub";
+				PRODUCT_NAME = "Jaguars Team Hub";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
 				SDKROOT = auto;

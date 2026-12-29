@@ -30,7 +30,6 @@ struct HomeSection<Actions: View, Content: View>: View {
                     in: RoundedRectangle(cornerRadius: 24))
         .background(Theme.panel, in: RoundedRectangle(cornerRadius: 24))
         .overlay(RoundedRectangle(cornerRadius: 24).stroke(color.opacity(0.35)))
-        .snowCap(radius: 24, color: color, icicles: compact ? 7 : 12, seed: title.count)
     }
 }
 

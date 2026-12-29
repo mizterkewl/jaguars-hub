@@ -12,14 +12,13 @@ struct RootView: View {
                     JagBackground()
                     VStack(spacing: 16) {
                         Logo().frame(width: 110, height: 110).neon(.jagPink, radius: 24)
-                        Text("JAGUARS HUB").font(.jagDisplay(22)).foregroundStyle(Color.jagInk).neon()
+                        Text("JAGUARS TEAM HUB").font(.jagDisplay(22)).foregroundStyle(Color.jagInk).neon()
                         ProgressView().controlSize(.small)
                     }
                 }
             case .signedOut, .coach:
                 // Everyone can browse the public sections; only the coach signs in, to make changes.
                 MainView()
-                    .overlay { WhenHoliday { SnowLayer(section: nav.section ?? .home).ignoresSafeArea() } }
             }
         }
         .font(.jagBody(14))
@@ -73,9 +72,8 @@ struct MainView: View {
             VStack(spacing: 0) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 3) {
-                        WhenHoliday { Color.clear.frame(height: 5) }   // headroom for the hat
                         HStack(spacing: 10) {
-                            Logo().frame(width: 38, height: 38).neon(.jagPink, radius: 10).santaHat(logo: 38)
+                            Logo().frame(width: 38, height: 38).neon(.jagPink, radius: 10)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("JAGUARS").font(.jagDisplay(15)).foregroundStyle(Color.jagInk).neon(.jagPink, radius: 8)
                                 Kicker(text: "Academy Elite", color: .jagPink)
@@ -197,7 +195,6 @@ struct SidebarFooter: View {
         }
         .padding(12)
         .background(Theme.wash(0.03), in: RoundedRectangle(cornerRadius: 14))
-        .snowCap(radius: 14, color: .jagCyan, icicles: 7, seed: 3)
         .padding(10)
     }
 
@@ -249,7 +246,6 @@ enum Legal {
 
 struct SettingsView: View {
     @EnvironmentObject var hub: HubStore
-    @AppStorage(Holiday.settingKey) private var holiday = true
     var body: some View {
         Form {
             Group {
@@ -264,7 +260,6 @@ struct SettingsView: View {
                     #endif
                 }
                 AppearancePicker()
-                if Holiday.inSeason() { Toggle("Christmas lights and snow", isOn: $holiday) }
                 Link("Privacy Policy", destination: Legal.privacy)
                 Link("Contact thejaeinc@gmail.com", destination: Legal.contact)
             }

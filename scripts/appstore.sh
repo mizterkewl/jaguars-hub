@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Build Jaguars Hub for the App Store and upload it to App Store Connect. Nothing goes live from here:
+# Build Jaguars Team Hub for the App Store and upload it to App Store Connect. Nothing goes live from here:
 # the builds show up in App Store Connect, where you pick them and submit for review.
 #
 #   scripts/appstore.sh          # iPhone/iPad and Mac

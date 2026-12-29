@@ -16,7 +16,7 @@ struct JaguarsHubApp: App {
     init() { Theme.registerFonts() }
 
     var body: some Scene {
-        WindowGroup("Jaguars Hub") {
+        WindowGroup("Jaguars Team Hub") {
             RootView()
                 .environmentObject(hub)
                 .environmentObject(nav)
