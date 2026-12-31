@@ -86,6 +86,7 @@ struct MainView: View {
                             }
                             ForEach(g.1) { row($0) }
                         }
+                        WhenParty { MenuBalloons() }
                     }
                     .padding(.horizontal, 10).padding(.top, 6)
                 }
@@ -246,6 +247,7 @@ enum Legal {
 
 struct SettingsView: View {
     @EnvironmentObject var hub: HubStore
+    @AppStorage(NewYear.settingKey) private var party = true
     var body: some View {
         Form {
             Group {
@@ -260,6 +262,7 @@ struct SettingsView: View {
                     #endif
                 }
                 AppearancePicker()
+                if !NewYear.isOver() { Toggle("New Year's party", isOn: $party) }
                 Link("Privacy Policy", destination: Legal.privacy)
                 Link("Contact thejaeinc@gmail.com", destination: Legal.contact)
             }
