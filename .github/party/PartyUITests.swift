@@ -2,11 +2,11 @@ import XCTest
 
 final class PartyUITests: XCTestCase {
     var app: XCUIApplication!
-    let name = ProcessInfo.processInfo.environment["SHOT_NAME"] ?? "x"
+    let device = ProcessInfo.processInfo.environment["SHOT_NAME"] ?? "x"
 
     func shot(_ s: String) {
         try? FileManager.default.createDirectory(atPath: "/tmp/shots", withIntermediateDirectories: true)
-        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "/tmp/shots/\(name)-ui-\(s).png"))
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "/tmp/shots/\(device)-ui-\(s).png"))
     }
     func open(_ section: String, _ extra: [String] = []) {
         continueAfterFailure = true

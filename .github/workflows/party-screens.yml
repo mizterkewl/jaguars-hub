@@ -1,4 +1,4 @@
-# TEMPORARY: runs the party on iPhone and iPad simulators and keeps the screenshots. Removed before merging.
+# TEMPORARY (run 4): runs the party on iPhone and iPad simulators and keeps the screenshots. Removed before merging.
 name: Party screenshots
 on:
   push:
