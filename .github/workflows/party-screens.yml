@@ -1,0 +1,66 @@
+# TEMPORARY: runs the party on iPhone and iPad simulators and keeps the screenshots. Removed before merging.
+name: Party screenshots
+on:
+  push:
+    branches: [claude/project-thread-icu1pt]
+    paths: [.github/workflows/party-screens.yml]
+permissions:
+  contents: read
+jobs:
+  screens:
+    runs-on: macos-26-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Open pages from launch arguments (this run only)
+        run: |
+          sed -i '' 's/column: NavigationSplitViewColumn = .sidebar/column: NavigationSplitViewColumn = UserDefaults.standard.string(forKey: "testSection") == nil ? .sidebar : .detail/' JaguarsHub/App/RootView.swift
+          sed -i '' 's/@Published var section: Section? = .home/@Published var section: Section? = Section(rawValue: UserDefaults.standard.string(forKey: "testSection") ?? "home")/' JaguarsHub/App/JaguarsHubApp.swift
+          git diff --stat
+      - name: Build
+        run: >-
+          xcodebuild -project JaguarsHub.xcodeproj -scheme JaguarsHub -configuration Debug
+          -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" ARCHS=x86_64 -quiet build
+      - name: Run and take screenshots
+        run: |
+          set -x
+          OUT="$RUNNER_TEMP/shots"; mkdir -p "$OUT"
+          APP=$(find "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name '*.app')
+          ID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
+          xcrun simctl list devices available
+          PHONE=$(xcrun simctl list devices available | grep -E '^ +iPhone 1[67] ?(Pro)? \(' | head -1 | grep -oE '[0-9A-F-]{36}')
+          SMALL=$(xcrun simctl list devices available | grep -E '^ +iPhone (SE|1[67]e)' | head -1 | grep -oE '[0-9A-F-]{36}' || true)
+          PAD=$(xcrun simctl list devices available | grep -E '^ +iPad' | head -1 | grep -oE '[0-9A-F-]{36}')
+          shot() { xcrun simctl io "$D" screenshot "$OUT/$N-$1.png"; }
+          go() { xcrun simctl terminate "$D" "$ID" || true; xcrun simctl launch "$D" "$ID" "$@"; }
+          for pair in "phone:$PHONE" "small:$SMALL" "pad:$PAD"; do
+            N=${pair%%:*}; D=${pair#*:}; [ -n "$D" ] || continue
+            xcrun simctl bootstatus "$D" -b; xcrun simctl install "$D" "$APP"
+            xcrun simctl ui "$D" appearance dark
+            go; sleep 25; shot menu
+            go -testSection home; sleep 12; shot home-dark
+            [ "$N" = small ] && { xcrun simctl shutdown "$D"; continue; }
+            top -l 2 -stats pid,command,cpu | grep -i jaguars | tail -1 | tee "$OUT/$N-cpu.txt" || true
+            go -testSection schedule; sleep 10; shot schedule-dark
+            go -testSection roster; sleep 10; shot roster-dark
+            go -testSection home -partyNow 1798779560; sleep 20; shot drop-a; sleep 14; shot drop-b; sleep 10; shot midnight
+            go -testSection home -partyNow 1798952375; sleep 8; shot end-before; sleep 25; shot end-after
+            go -testSection schedule -partyNow 1798952500; sleep 10; shot over-schedule
+            xcrun simctl ui "$D" appearance light
+            go -testSection home; sleep 12; shot home-light
+            go -testSection schedule; sleep 10; shot schedule-light
+            xcrun simctl ui "$D" appearance dark
+            xcrun simctl spawn "$D" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
+            go -testSection home; sleep 10; shot still-a; sleep 3; shot still-b
+            xcrun simctl spawn "$D" defaults write com.apple.Accessibility ReduceMotionEnabled -bool false
+            xcrun simctl shutdown "$D"
+          done
+          cd "$OUT"; for f in *.png; do sips -Z 1300 "$f" >/dev/null; done; ls -la
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: ${{ runner.temp }}/shots
+          retention-days: 1
