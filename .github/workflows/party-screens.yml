@@ -7,72 +7,38 @@ on:
 permissions:
   contents: read
 jobs:
-  screens:
+  roster:
     runs-on: macos-26-intel
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: phone, device: '^ +iPhone 17 \(' }
-          - { name: pad, device: '^ +iPad (Air 11|mini|\()' }
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Open pages from launch arguments and add a UI test target (this run only)
+      - name: Open pages from launch arguments (this run only)
         run: |
           sed -i '' 's/column: NavigationSplitViewColumn = .sidebar/column: NavigationSplitViewColumn = UserDefaults.standard.string(forKey: "testSection") == nil ? .sidebar : .detail/' JaguarsHub/App/RootView.swift
           sed -i '' 's/@Published var section: Section? = .home/@Published var section: Section? = Section(rawValue: UserDefaults.standard.string(forKey: "testSection") ?? "home")/' JaguarsHub/App/JaguarsHubApp.swift
-          sudo gem install xcodeproj --no-document
-          ruby - <<'RUBY'
-          require 'xcodeproj'
-          p = Xcodeproj::Project.open('JaguarsHub.xcodeproj')
-          app = p.targets.first
-          t = p.new_target(:ui_test_bundle, 'PartyUITests', :ios, '18.0')
-          t.add_file_references([p.main_group.new_file('.github/party/PartyUITests.swift')])
-          t.add_dependency(app)
-          t.build_configurations.each { |c| c.build_settings.merge!('TEST_TARGET_NAME' => app.name, 'PRODUCT_BUNDLE_IDENTIFIER' => 'com.jaguarshq.partytests', 'GENERATE_INFOPLIST_FILE' => 'YES', 'SWIFT_VERSION' => '5.0', 'CODE_SIGNING_ALLOWED' => 'NO', 'TARGETED_DEVICE_FAMILY' => '1,2') }
-          p.save
-          s = Xcodeproj::XCScheme.new
-          s.add_build_target(app); s.add_test_target(t); s.set_launch_target(app)
-          s.save_as('JaguarsHub.xcodeproj', 'Party', true)
-          RUBY
-      - name: Start the simulator
-        run: |
-          D=$(xcrun simctl list devices available | grep -E '${{ matrix.device }}' | head -1 | grep -oE '[0-9A-F-]{36}')
-          echo "D=$D" >> "$GITHUB_ENV"; xcrun simctl list devices available | grep "$D"; xcrun simctl boot "$D"
       - name: Build
         run: >-
-          xcodebuild -project JaguarsHub.xcodeproj -scheme Party -configuration Debug
-          -destination "id=$D" -derivedDataPath "$RUNNER_TEMP/dd" -quiet build-for-testing
-      - name: Screenshots
+          xcodebuild -project JaguarsHub.xcodeproj -scheme JaguarsHub -configuration Debug
+          -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" ARCHS=x86_64 -quiet build
+      - name: Every page, with time to load
         run: |
           mkdir -p /tmp/shots; set -x
-          APP=$(find "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name 'Jaguars*.app')
-          ID=com.jaguarshq.teamhub; N=${{ matrix.name }}
-          xcrun simctl bootstatus "$D" -b; xcrun simctl install "$D" "$APP"
-          shot() { xcrun simctl io "$D" screenshot "/tmp/shots/$N-$1.png"; }
-          go() { xcrun simctl terminate "$D" $ID || true; xcrun simctl launch "$D" $ID "$@"; }
-          if [ "$N" = pad ]; then
-            xcrun simctl ui "$D" appearance dark
-            go -testSection home; sleep 25; shot home-dark
-            go -testSection schedule; sleep 10; shot schedule-dark
-            xcrun simctl ui "$D" appearance light
-            go -testSection home; sleep 12; shot home-light
-            go -testSection home -partyNow 1798952500; sleep 10; shot over
-            xcrun simctl ui "$D" appearance dark
-          fi
-      - name: Tap through
-        timeout-minutes: 13
-        env:
-          TEST_RUNNER_SHOT_NAME: ${{ matrix.name }}
-        run: >-
-          xcodebuild -project JaguarsHub.xcodeproj -scheme Party -configuration Debug
-          -destination "id=$D" -derivedDataPath "$RUNNER_TEMP/dd" test-without-building 2>&1 | grep -E "Test Case|error:|failed|passed|Executed" | tee /tmp/shots/${{ matrix.name }}-tests.txt; exit ${PIPESTATUS[0]}
+          D=$(xcrun simctl list devices available | grep -E '^ +iPhone 17 \(' | head -1 | grep -oE '[0-9A-F-]{36}')
+          APP=$(find "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name 'Jaguars*.app'); ID=com.jaguarshq.teamhub
+          xcrun simctl boot "$D"; xcrun simctl bootstatus "$D" -b; xcrun simctl install "$D" "$APP"; xcrun simctl ui "$D" appearance dark
+          for s in roster games stats hsstats gallery news join reminders; do
+            xcrun simctl terminate "$D" $ID || true
+            PID=$(xcrun simctl launch "$D" $ID -testSection $s | awk '{print $2}')
+            sleep $([ $s = roster ] && echo 40 || echo 22)
+            xcrun simctl io "$D" screenshot "/tmp/shots/phone2-$s.png"
+            kill -0 "$PID" && echo "ALIVE $s" || echo "DEAD $s"
+          done
+          ls ~/Library/Logs/DiagnosticReports | grep -i jaguars || echo "NO CRASH REPORTS"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: shots-${{ matrix.name }}
+          name: shots-roster
           path: /tmp/shots
           retention-days: 1
