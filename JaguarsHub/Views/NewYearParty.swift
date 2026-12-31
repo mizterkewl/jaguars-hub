@@ -69,7 +69,7 @@ struct WhenParty<Content: View>: View {
 /// Redraws its content on a clock. It holds one still picture for Reduce Motion, and rests while the app is in the
 /// background or, on the Mac, while another app is in front.
 private struct PartyClock<Content: View>: View {
-    var rate = 30.0
+    var rate = 24.0
     @ViewBuilder var content: (Date) -> Content
     @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.scenePhase) private var phase
@@ -121,7 +121,7 @@ private struct PageGarland: View {
 private struct PageConfetti: View {
     @Environment(\.accessibilityReduceMotion) private var still
     var body: some View {
-        PartyClock(rate: 20) { now in
+        PartyClock { now in
             Canvas { ctx, size in
                 let t = still ? 40 : now.timeIntervalSinceReferenceDate
                 Confetti.draw(ctx, size, t, count: size.width < 500 ? 26 : 46, opacity: 0.5)
@@ -223,7 +223,7 @@ private enum Confetti {
 
 /// One firework, drawn from its age in seconds: a rising spark, then a burst that spreads, droops and fades.
 private struct Firework {
-    static let rise = 0.7, life = 2.9
+    static let rise = 0.7, life = 2.9, sparks = 36
     let x, y, reach: Double                          // where it bursts, as parts of the sky, and how far it spreads
     let seed: Int
 
@@ -262,17 +262,17 @@ private struct Firework {
             return CGPoint(x: c.x + cos(angle) * out, y: c.y + sin(angle) * out + 11 * a * a)
         }
         var rays = [Path(), Path()], tips = Path()
-        for i in 0..<46 {
-            let angle = Double(i) / 46 * 2 * .pi + d.roll(-0.06...0.06), r = reach * (i % 2 == 0 ? d.roll(0.85...1) : d.roll(0.4...0.75))
+        for i in 0..<Self.sparks {
+            let angle = Double(i) / Double(Self.sparks) * 2 * .pi + d.roll(-0.06...0.06), r = reach * (i % 2 == 0 ? d.roll(0.85...1) : d.roll(0.4...0.75))
             let head = at(angle, r, a)
             rays[i % 2].move(to: at(angle, r, max(0, a - 0.26))); rays[i % 2].addLine(to: head)
-            tips.addPath(NewYear.circle(head, 1.3))
+            tips.move(to: head); tips.addLine(to: CGPoint(x: head.x + 0.1, y: head.y))   // a dot: round caps on a tiny line
         }
         ctx.fill(NewYear.circle(c, reach), with: .radialGradient(Gradient(colors: [first.opacity(0.28 * fade), first.opacity(0)]), center: c, startRadius: 0, endRadius: reach))
         for (i, color) in [first, second].enumerated() {
             ctx.stroke(rays[i], with: .color(color.opacity(fade)), style: StrokeStyle(lineWidth: 1.7, lineCap: .round))
         }
-        ctx.fill(tips, with: .color(.white.opacity(fade)))
+        ctx.stroke(tips, with: .color(.white.opacity(fade)), style: StrokeStyle(lineWidth: 2.6, lineCap: .round))
     }
 }
 
@@ -340,6 +340,17 @@ private struct Skyline: View {
     }
 }
 
+/// Pennants and streamers along the top of the banner, drawn once.
+private struct Trim: View {
+    let compact: Bool
+    var body: some View {
+        Canvas { ctx, size in
+            Pennants.draw(ctx, width: size.width, flag: 22)
+            Streamers.draw(ctx, width: size.width, length: compact ? 74 : 120, count: compact ? 3 : 4)
+        }
+    }
+}
+
 private struct PartyButtonStyle: ButtonStyle {
     var filled = false
     func makeBody(configuration: Configuration) -> some View {
@@ -389,7 +400,9 @@ struct NewYearBanner: View {
             .background { scene }
             .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(NewYear.gold, lineWidth: 1.5).allowsHitTesting(false))
-            .glow(color: NewYear.gold.opacity(0.35), radius: 16)
+            .background {                            // the glow has its own still shape, so it isn't blurred again on every frame
+                RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Color(hex: 0x24104A)).glow(color: NewYear.gold.opacity(0.35), radius: 16)
+            }
             .dynamicTypeSize(...DynamicTypeSize.xLarge)
     }
 
@@ -487,7 +500,7 @@ struct NewYearBanner: View {
             ZStack {
                 LinearGradient(colors: [Color(hex: 0x0B0720), Color(hex: 0x24104A), Color(hex: 0x6B2A4E), Color(hex: 0x8A4A2C)], startPoint: .top, endPoint: .bottom)
                 Canvas { ctx, size in
-                    for f in Firework.show(t, slots: m.finale ? 9 : compact ? 4 : 6) { f.0.draw(ctx, size, age: f.age) }
+                    for f in Firework.show(t, slots: m.finale ? 7 : compact ? 3 : 5) { f.0.draw(ctx, size, age: f.age) }
                     for l in launched { Firework(seed: l.seed).draw(ctx, size, age: now.timeIntervalSince(l.at)) }
                 }
                 .allowsHitTesting(false)
@@ -495,11 +508,10 @@ struct NewYearBanner: View {
                 GeometryReader { g in balloons(g.size, t, now) }
                 Canvas { ctx, size in
                     drawBall(ctx, size, t, m)
-                    Confetti.draw(ctx, size, t, count: m.finale ? 110 : compact ? 30 : 48, opacity: 0.85)
-                    Pennants.draw(ctx, width: size.width, flag: 22)
-                    Streamers.draw(ctx, width: size.width, length: compact ? 74 : 120, count: compact ? 3 : 4)
+                    Confetti.draw(ctx, size, t, count: m.finale ? 80 : compact ? 26 : 44, opacity: 0.85)
                 }
                 .allowsHitTesting(false)
+                Trim(compact: compact).allowsHitTesting(false)
             }
         }
         .accessibilityHidden(true)
