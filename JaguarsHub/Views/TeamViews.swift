@@ -48,6 +48,22 @@ struct RosterView: View {
         }
     }
 
+    struct TeamSection: Identifiable {
+        let id: String   // the team's key, empty for players who aren't on a team
+        let name: String
+        let players: [Doc]
+    }
+
+    /// The players grouped by team, in the same order as the team buttons. Teams with nobody to show are left out,
+    /// and players without a team come last.
+    func teamSections(_ shown: [Doc]) -> [TeamSection] {
+        let byTeam = Dictionary(grouping: shown) { HubStore.teamKey($0["team"].str) }
+        let named = teams.dropFirst().map { (HubStore.teamKey($0), $0) }.filter { !$0.0.isEmpty }
+        return (named + [("", "No team")]).compactMap { key, name in
+            byTeam[key].map { TeamSection(id: key, name: name, players: $0) }
+        }
+    }
+
     var body: some View {
         let shown = players
         ScrollView {
@@ -60,18 +76,17 @@ struct RosterView: View {
                         .frame(height: 320)
                 } else {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: compact ? 158 : 230), spacing: compact ? 12 : 18)], spacing: compact ? 12 : 18) {
-                        ForEach(shown) { p in
-                            NavigationLink(value: PlayerRef(id: p.key)) { RosterCard(p: p) }
-                                .buttonStyle(RosterCardPress())
-                                .help("Open \(p["name"].str)'s page")
-                                .contextMenu {
-                                    if hub.role.isCoach {
-                                        Button("Edit…") { editing = p }
-                                        Button(p["active"].bool ? "Mark Inactive" : "Mark Active") { hub.update(p.path) { $0["active"] = .bool(!p["active"].bool) } }
-                                        Divider()
-                                        Button("Delete", role: .destructive) { deleting = p }
-                                    }
+                        if team == "All" {
+                            let sections = teamSections(shown)
+                            ForEach(sections) { s in
+                                SwiftUI.Section {
+                                    ForEach(s.players) { card($0) }
+                                } header: {
+                                    teamHeader(s).padding(.top, s.id == sections.first?.id ? 0 : compact ? 12 : 18)
                                 }
+                            }
+                        } else {
+                            ForEach(shown) { card($0) }
                         }
                     }
                 }
@@ -97,6 +112,35 @@ struct RosterView: View {
         .confirmDelete("this player", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
             if let d = deleting { hub.deletePlayer(d) }
         }
+    }
+
+    func card(_ p: Doc) -> some View {
+        NavigationLink(value: PlayerRef(id: p.key)) { RosterCard(p: p) }
+            .buttonStyle(RosterCardPress())
+            .help("Open \(p["name"].str)'s page")
+            .contextMenu {
+                if hub.role.isCoach {
+                    Button("Edit…") { editing = p }
+                    Button(p["active"].bool ? "Mark Inactive" : "Mark Active") { hub.update(p.path) { $0["active"] = .bool(!p["active"].bool) } }
+                    Divider()
+                    Button("Delete", role: .destructive) { deleting = p }
+                }
+            }
+    }
+
+    func teamHeader(_ s: TeamSection) -> some View {
+        let c = s.id.isEmpty ? Color.jagMute : RosterCard.accent(s.name)
+        return HStack(spacing: 10) {
+            Image(systemName: "flag.fill").font(.system(size: compact ? 15 : 17, weight: .bold)).foregroundStyle(c).neon(c, radius: 8)
+            Text(s.name.uppercased()).font(.jagDisplay(compact ? 17 : 21)).foregroundStyle(Color.jagInk)
+                .lineLimit(1).minimumScaleFactor(0.7)
+            Rectangle().fill(c.opacity(0.35)).frame(height: 1)
+            Text("\(s.players.count) player\(s.players.count == 1 ? "" : "s")")
+                .font(.jagBody(12.5, weight: .semibold)).foregroundStyle(Color.jagMute).fixedSize()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
     }
 
     var emptyRoster: some View {
@@ -239,8 +283,11 @@ struct RosterCard: View {
     let p: Doc
     @State private var hover = false
 
-    var accent: Color {
-        let t = p["team"].str.uppercased()
+    var accent: Color { Self.accent(p["team"].str) }
+
+    /// Each team's color, on its cards and its heading.
+    static func accent(_ team: String) -> Color {
+        let t = team.uppercased()
         if t.contains("POST") { return .jagPurple }
         if t.contains("17") { return .jagCyan }
         if t.contains("15") { return .jagGold }
