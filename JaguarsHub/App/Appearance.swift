@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Light, Dark or Automatic (follow the device). Chosen in Settings, and in the View menu on the Mac.
+/// Light, Dark or Auto (follow the device). Chosen at the bottom of the side menu, in Settings, and in the View menu on the Mac.
 enum Appearance: String, CaseIterable, Identifiable {
     case automatic, light, dark
 
@@ -8,7 +8,14 @@ enum Appearance: String, CaseIterable, Identifiable {
     static let standard = Appearance.automatic
 
     var id: String { rawValue }
-    var title: String { rawValue.capitalized }
+    var title: String { self == .automatic ? "Auto" : rawValue.capitalized }
+    var icon: String {
+        switch self {
+        case .automatic: "circle.lefthalf.filled"
+        case .light: "sun.max.fill"
+        case .dark: "moon.fill"
+        }
+    }
 
     #if os(macOS)
     /// Styles every window of the app, open sheets included. Automatic hands the choice back to the system.
@@ -37,6 +44,35 @@ struct AppearancePicker: View {
         Picker("Appearance", selection: $appearance) {
             ForEach(Appearance.allCases) { Text($0.title).tag($0) }
         }
+    }
+}
+
+/// The same choice as a switch that's always in view, at the bottom of the side menu.
+struct AppearanceSwitch: View {
+    @AppStorage(Appearance.settingKey) private var appearance = Appearance.standard
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach([Appearance.light, .dark, .automatic]) { a in
+                let on = appearance == a
+                Button { appearance = a } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: a.icon).font(.system(size: 11, weight: .bold))
+                        Text(a.title).font(.jagBody(12, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                    }
+                    .foregroundStyle(on ? Color.white : Color.jagInk)
+                    .frame(maxWidth: .infinity, minHeight: Platform.isMac ? 28 : 36)
+                    .background(on ? Color.jagPink.opacity(0.85) : .clear, in: Capsule())
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .help(a == .automatic ? "Match this device" : "Always \(a.title.lowercased())")
+                .accessibilityLabel(a == .automatic ? "Auto appearance, matches this device" : "\(a.title) appearance")
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .background(Theme.wash(0.06), in: Capsule())
+        .overlay(Capsule().stroke(Theme.line))
     }
 }
 
