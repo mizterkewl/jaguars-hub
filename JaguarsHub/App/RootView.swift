@@ -90,6 +90,7 @@ struct MainView: View {
                     }
                     .padding(.horizontal, 10).padding(.top, 6)
                 }
+                AppearanceSwitch().padding(.horizontal, 10).padding(.top, 8)
                 SidebarFooter()
             }
             .background(Theme.side.opacity(0.96))
