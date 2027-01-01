@@ -51,9 +51,10 @@ struct AppearancePicker: View {
 struct AppearanceSwitch: View {
     @AppStorage(Appearance.settingKey) private var appearance = Appearance.standard
     var body: some View {
+        let current = appearance   // read here, not inside ForEach, or the highlight doesn't move with the choice
         HStack(spacing: 4) {
             ForEach([Appearance.light, .dark, .automatic]) { a in
-                let on = appearance == a
+                let on = current == a
                 Button { appearance = a } label: {
                     HStack(spacing: 5) {
                         Image(systemName: a.icon).font(.system(size: 11, weight: .bold))
