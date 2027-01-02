@@ -136,14 +136,13 @@ extension View {
             }
     }
 
-    /// Keeps a page's cards from showing through behind its title as they scroll under it (iPhone and iPad from iOS 26).
+    /// Keeps a page's cards from showing through behind its title as they scroll under it (from iOS and macOS 26).
     @ViewBuilder func clearTitleWhenScrolled() -> some View {
-        #if os(iOS)
-        if #available(iOS 26.0, *) { scrollEdgeEffectStyle(.hard, for: .top) } else { self }
-        #else
-        self
-        #endif
+        if #available(iOS 26.0, macOS 26.0, *) { scrollEdgeEffectStyle(.hard, for: .top) } else { self }
     }
+
+    /// Hides rows while they slide in and out sideways, without cutting off their glow.
+    func clippedWithRoom(_ room: CGFloat = 10) -> some View { padding(room).clipped().padding(-room) }
 
     /// Rows of a grouped form: the card color in the light instead of the system's white. The dark keeps the system's.
     @ViewBuilder func jagFormRows() -> some View {
@@ -188,7 +187,8 @@ private struct SoftGlow: ViewModifier {
 struct UnevenTopBar: Shape {
     let radius: CGFloat
     func path(in r: CGRect) -> Path {
-        Path(r.insetBy(dx: radius * 0.6, dy: 0))
+        // Starts where the card's corners end, so the tips don't stick out past the curve.
+        Path(roundedRect: r.insetBy(dx: radius, dy: 0), cornerRadius: r.height / 2)
     }
 }
 

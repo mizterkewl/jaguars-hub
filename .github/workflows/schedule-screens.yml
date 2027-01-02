@@ -1,4 +1,4 @@
-# TEMPORARY (run 5): pictures of the Schedule page on simulators, and a Mac test copy. Removed before merging.
+# TEMPORARY (run 6): pictures of the Schedule page on simulators, and a Mac test copy. Removed before merging.
 name: Schedule page pictures
 on:
   push:
@@ -35,7 +35,8 @@ jobs:
           U = 'UserDefaults.standard'
           sub('JaguarsHub/App/RootView.swift', [
               ('column: NavigationSplitViewColumn = .sidebar', 'column: NavigationSplitViewColumn = .detail'),
-              ('case .schedule: ScheduleView()', f'case .schedule: if {U}.integer(forKey: "testEvent") > 0, ScheduleView.events(hub).count >= {U}.integer(forKey: "testEvent") {{ EventPage(path: ScheduleView.events(hub)[{U}.integer(forKey: "testEvent") - 1].path) }} else {{ ScheduleView() }}')])
+              ('case .schedule: ScheduleView()', f'case .schedule: ScheduleView().navigationDestination(isPresented: .constant({U}.integer(forKey: "testEvent") > 0 && ScheduleView.events(hub).count >= {U}.integer(forKey: "testEvent"))) {{ EventPage(path: ScheduleView.events(hub)[{U}.integer(forKey: "testEvent") - 1].path).compactWhenNarrow() }}'),
+              ('NavigationSplitView(preferredCompactColumn: $column)', f'NavigationSplitView(columnVisibility: .constant({U}.bool(forKey: "testWide") ? .detailOnly : .automatic), preferredCompactColumn: $column)')])
           sub('JaguarsHub/App/JaguarsHubApp.swift', [('@Published var section: Section? = .home', '@Published var section: Section? = .schedule')])
           sub('JaguarsHub/Core/ScheduleEvent.swift', [('@State private var showing = false', f'@State private var showing = {U}.bool(forKey: "testCalendar")')])
           p = 'JaguarsHub/Views/SchedulePage.swift'
@@ -48,6 +49,7 @@ jobs:
           open(p, 'w').write(s)
           # Made-up events, to try layouts the real schedule doesn't have yet. Only ever in these pictures.
           sub('JaguarsHub/Core/HubStore.swift', [
+              ('func doc(_ path: String) -> Doc? { docs[path].map', 'func doc(_ path: String) -> Doc? { (docs[path] ?? (UserDefaults.standard.bool(forKey: "testSample") ? Self.sample[path] : nil)).map'),
               ('    func list(_ collection: String) -> [Doc] {\n', '''    static let sample: [String: JSON] = {
                   func at(_ n: Int) -> JSON { .string(Dates.iso.string(from: Calendar.current.date(byAdding: .day, value: n, to: Date())!)) }
                   func ev(_ n: Int, _ type: String, _ a: String, _ b: String, _ loc: String, _ team: String, _ opp: String, _ site: String, _ notes: String) -> JSON {
@@ -77,6 +79,7 @@ jobs:
           mkdir -p /tmp/shots; set -x
           APP=$(find "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name 'Jaguars*.app')
           ID=com.jaguarshq.teamhub; N=${{ matrix.name }}
+          sudo systemsetup -settimezone America/New_York || true   # simulators use the computer's time zone
           xcrun simctl boot "$D"; xcrun simctl bootstatus "$D" -b; xcrun simctl install "$D" "$APP"
           W=60
           shot() { # name look args...
@@ -86,13 +89,14 @@ jobs:
             xcrun simctl io "$D" screenshot "/tmp/shots/$N-$n-$look.png"
           }
           shot real dark
-          shot realday dark -testDay 2027-02-20
+          shot realday dark -testDay 2027-02-20 -testBottom YES
           shot realevent dark -testEvent 1
           shot bottom dark -testBottom YES
           shot sample dark -testSample YES; shot samplebottom dark -testSample YES -testBottom YES
-          shot samplegames dark -testSample YES -testBottom YES -testTab games; shot sampleother dark -testSample YES -testBottom YES -testTab other
-          shot samplepast dark -testSample YES -testPast YES -testBottom YES -testTab games
-          shot sampleevent dark -testSample YES -testEvent 3
+          shot samplegames dark -testSample YES -testTab games; shot sampleother dark -testSample YES -testTab other
+          shot samplepast dark -testSample YES -testPast YES -testTab games
+          if [ $N = pad ]; then shot wide dark -testWide YES; shot widesample dark -testWide YES -testSample YES; shot widesamplebottom dark -testWide YES -testSample YES -testBottom YES; fi
+          shot sampleevent dark -testSample YES -testEvent 3; shot sampleresult dark -testSample YES -testEvent 2
           shot calendar dark -testEvent 1 -testCalendar YES
       - uses: actions/upload-artifact@v4
         if: always()
