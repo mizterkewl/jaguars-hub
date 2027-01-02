@@ -1,4 +1,4 @@
-# TEMPORARY (run 2): pictures of the Schedule page on simulators, and a Mac test copy. Removed before merging.
+# TEMPORARY (run 3): pictures of the Schedule page on simulators, and a Mac test copy. Removed before merging.
 name: Schedule page pictures
 on:
   push:
@@ -83,13 +83,13 @@ jobs:
             xcrun simctl launch "$D" $ID -appearance $look -newYearParty2027 NO "$@"; sleep $W; W=22
             xcrun simctl io "$D" screenshot "/tmp/shots/$N-$n-$look.png"
           }
-          shot real dark; shot real light
+          shot real dark
           shot realday dark -testDay 2027-02-20
-          shot realevent dark -testEvent 1; shot realevent light -testEvent 1
-          shot bottom light -testBottom YES
-          shot sample dark -testSample YES; shot samplebottom light -testSample YES -testBottom YES
+          shot realevent dark -testEvent 1
+          shot bottom dark -testBottom YES
+          shot sample dark -testSample YES; shot samplebottom dark -testSample YES -testBottom YES
           shot samplepast dark -testSample YES -testPast YES -testBottom YES
-          shot sampleevent light -testSample YES -testEvent 3
+          shot sampleevent dark -testSample YES -testEvent 3
           shot calendar dark -testEvent 1 -testCalendar YES
       - uses: actions/upload-artifact@v4
         if: always()
@@ -120,6 +120,7 @@ jobs:
               ('func setReadOnly(_ on: Bool) { readOnly = on }', 'func setReadOnly(_ on: Bool) {}'),
               ('        let obj = try await authCall("token?grant_type=password", ["email": email, "password": password])\n        try storeAuth(obj)',
                '        throw SupabaseError(message: "This is a TEST COPY. Sign-in is off.")')])
+          sub('JaguarsHub/App/Appearance.swift', [('static let standard = Appearance.automatic', 'static let standard = Appearance.dark')])
           sub('JaguarsHub/App/RootView.swift', [('Kicker(text: "Academy Elite"', 'Kicker(text: "TEST COPY"')])
           sub('JaguarsHub/App/JaguarsHubApp.swift', [('WindowGroup("Jaguars Team Hub")', 'WindowGroup("Jaguars Schedule TEST COPY")'),
               ('@Published var section: Section? = .home', '@Published var section: Section? = .schedule')])

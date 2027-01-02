@@ -3,8 +3,8 @@ import SwiftUI
 /// Opens one event's own page from the schedule (pushed onto the page's navigation stack).
 struct EventRef: Hashable { let path: String }
 
-/// Readable on top of an event's own color: that color is deep in the light and bright in the dark.
-private let onEventColor = Color(light: 0xFFFFFF, dark: 0x07080C)
+/// Readable on top of an event's own bright color.
+private let onEventColor = Color(hex: 0x07080C)
 
 /// Schedule: a countdown to the next event, a month to tap through, and a card for every event that opens its page.
 struct ScheduleView: View {
@@ -60,7 +60,7 @@ struct ScheduleView: View {
                     } else {
                         if types.count > 1 || teams.count > 1 { filters(all, types: types, teams: teams, type: type, team: team) }
                         AdaptiveStack(spacing: compact ? 16 : 20) {
-                            EventCalendar(events: shown, day: $day, month: EventCalendar.opening(upcoming, past),
+                            EventCalendar(events: shown, day: $day, month: Self.openingMonth(upcoming, past),
                                           add: { adding = NewEvent(date: $0) }, menu: { menu($0) })
                                 .frame(width: compact ? nil : 320)
                                 .id("calendar")
@@ -88,6 +88,15 @@ struct ScheduleView: View {
         .confirmDelete("this event", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
             if let d = deleting { hub.delete(d.path) }
         }
+    }
+
+    static func firstOfMonth(_ date: Date) -> Date {
+        let c = Calendar(identifier: .gregorian)
+        return c.date(from: c.dateComponents([.year, .month], from: date)) ?? date
+    }
+    /// The month the calendar opens on: the next event's, else the last one's, else this month.
+    static func openingMonth(_ upcoming: [Doc], _ past: [Doc]) -> Date {
+        firstOfMonth((upcoming.first ?? past.first).flatMap { Dates.day($0["date"].str) } ?? Date())
     }
 
     // MARK: Filters
@@ -508,19 +517,10 @@ struct EventCalendar<Actions: View>: View {
         show(m)
     }
     private func show(_ date: Date) {
-        let m = Self.first(of: date)
+        let m = ScheduleView.firstOfMonth(date)
         guard m != month else { return }
         forward = m > month
         withAnimation(.snappy) { month = m; day = nil }
-    }
-
-    static func first(of date: Date) -> Date {
-        let c = Calendar(identifier: .gregorian)
-        return c.date(from: c.dateComponents([.year, .month], from: date)) ?? date
-    }
-    /// The month to open on: the next event's, else the last one's, else this month.
-    static func opening(_ upcoming: [Doc], _ past: [Doc]) -> Date {
-        first(of: (upcoming.first ?? past.first).flatMap { Dates.day($0["date"].str) } ?? Date())
     }
 
     // MARK: Days
