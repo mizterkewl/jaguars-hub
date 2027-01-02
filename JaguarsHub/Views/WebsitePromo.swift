@@ -33,7 +33,7 @@ struct WebsiteMenuTile: View {
                 }
             }
             .foregroundStyle(.white)
-            .padding(.leading, 14).padding(.vertical, tall ? 14 : 11)
+            .padding(.leading, 14).padding(.vertical, tall ? 14 : 9)
             .padding(.trailing, tall ? 40 : 64)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(alignment: .topTrailing) {
