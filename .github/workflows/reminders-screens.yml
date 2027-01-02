@@ -1,0 +1,139 @@
+# TEMPORARY (run 1): pictures of the Reminders page on simulators, and a Mac test copy. Removed before merging.
+name: Reminders page pictures
+on:
+  push:
+    branches: [claude/project-thread-ghotah]
+    paths: [.github/workflows/reminders-screens.yml]
+permissions:
+  contents: read
+concurrency:
+  group: reminders-screens
+  cancel-in-progress: true
+jobs:
+  sims:
+    runs-on: macos-26-intel
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: phone, device: '^ +iPhone 17 \(' }
+          - { name: small, device: '^ +iPhone (16e|17e|SE)' }
+          - { name: pad, device: '^ +iPad (Air 11|mini|\()' }
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - name: Open states from launch arguments (this run only)
+        run: |
+          python3 - <<'PY'
+          def sub(p, pairs):
+              s = open(p).read()
+              for a, b in pairs:
+                  assert s.count(a) == 1, (p, a, s.count(a))
+                  s = s.replace(a, b)
+              open(p, 'w').write(s)
+          U = 'UserDefaults.standard'
+          sub('JaguarsHub/App/RootView.swift', [('column: NavigationSplitViewColumn = .sidebar', 'column: NavigationSplitViewColumn = .detail')])
+          sub('JaguarsHub/App/JaguarsHubApp.swift', [('@Published var section: Section? = .home', '@Published var section: Section? = .reminders')])
+          sub('JaguarsHub/Core/ScheduleEvent.swift', [('@State private var showing = false', f'@State private var showing = {U}.bool(forKey: "testCalendar")')])
+          sub('JaguarsHub/Views/RemindersPage.swift', [
+              ('@State private var topic = "All"', f'@State private var topic = {U}.string(forKey: "testTopic") ?? "All"'),
+              ('@State private var picked: String?', f'@State private var picked: String? = {U}.string(forKey: "testPick")'),
+              ('@State private var tab: ReminderTime?', f'@State private var tab: ReminderTime? = ReminderTime(rawValue: {U}.string(forKey: "testTab") ?? "")'),
+              ('        .clearTitleWhenScrolled()', f'        .defaultScrollAnchor({U}.bool(forKey: "testBottom") ? .bottom : .top)\n        .clearTitleWhenScrolled()'),
+              ('func has(_ r: Doc) -> Bool { done.contains(mark(r)) }', f'func has(_ r: Doc) -> Bool {{ done.contains(mark(r)) || ({U}.bool(forKey: "testChecked") && ["a", "c", "e"].contains(r.key)) }}')])
+          # Made-up reminders, to try layouts. Only ever in these pictures.
+          sub('JaguarsHub/Core/HubStore.swift', [
+              ('    func list(_ collection: String) -> [Doc] {\n', '''    static let sample: [String: JSON] = {
+                  func at(_ n: Int) -> JSON { .string(Dates.iso.string(from: Calendar.current.date(byAdding: .day, value: n, to: Date())!)) }
+                  func re(_ n: Int, _ cat: String, _ title: String, _ details: String = "", _ link: String = "") -> JSON {
+                      ["title": .string(title), "cat": .string(cat), "date": at(n), "details": .string(details), "link": .string(link), "created": 1]
+                  }
+                  var d: [String: JSON] = [:]
+                  d["reminders/a"] = re(0, "Jaguars", "Sample form due")
+                  d["reminders/b"] = re(3, "Testing (SAT/ACT)", "Sample test registration closes", "Made-up reminder to test the layout. Bring a photo ID and sign up before the late fee starts.", "https://example.com")
+                  d["reminders/c"] = re(6, "Financial aid", "Sample aid application opens for next year", "", "example.com")
+                  d["reminders/d"] = re(7, "Other", "Sample physical")
+                  d["reminders/e"] = re(7, "Jaguars", "Sample uniform sizes")
+                  d["reminders/f"] = re(12, "College applications", "Sample State University regular decision application deadline for fall", "Made-up reminder with a longer note, so the card can be checked with several lines of text in it. Essays, two letters and the school report all have to be in by the same night.", "https://example.com")
+                  d["reminders/g"] = re(20, "Financial aid", "Sample grant")
+                  d["reminders/h"] = re(29, "College applications", "Sample College priority deadline")
+                  d["reminders/i"] = re(45, "Testing (SAT/ACT)", "Sample test day")
+                  d["reminders/j"] = re(62, "College applications", "Sample rolling admission")
+                  d["reminders/k"] = re(120, "College applications", "Sample commitment day")
+                  d["reminders/p"] = re(-4, "Jaguars", "Sample past meeting", "This one is over.")
+                  d["reminders/q"] = re(-30, "Testing (SAT/ACT)", "Sample past test")
+                  return d
+              }()
+              func list(_ collection: String) -> [Doc] {
+                  let docs = UserDefaults.standard.bool(forKey: "testSample") ? docs.filter { !$0.key.hasPrefix("reminders/") }.merging(Self.sample) { $1 } : docs
+          ''')])
+          PY
+          git diff --stat
+      - name: Build
+        run: |
+          D=$(xcrun simctl list devices available | grep -E '${{ matrix.device }}' | head -1 | grep -oE '[0-9A-F-]{36}')
+          echo "D=$D" >> "$GITHUB_ENV"; xcrun simctl list devices available | grep "$D"
+          xcodebuild -project JaguarsHub.xcodeproj -scheme JaguarsHub -configuration Debug -destination "id=$D" -derivedDataPath "$RUNNER_TEMP/dd" -quiet build
+      - name: Pictures
+        run: |
+          mkdir -p /tmp/shots; set -x
+          APP=$(find "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name 'Jaguars*.app')
+          ID=com.jaguarshq.teamhub; N=${{ matrix.name }}
+          xcrun simctl boot "$D"; xcrun simctl bootstatus "$D" -b; xcrun simctl install "$D" "$APP"
+          W=60
+          shot() { # name look args...
+            local n=$1 look=$2; shift 2
+            xcrun simctl terminate "$D" $ID || true
+            xcrun simctl launch "$D" $ID -appearance $look -newYearParty2027 NO "$@"; sleep $W; W=22
+            xcrun simctl io "$D" screenshot "/tmp/shots/$N-$n-$look.png"
+          }
+          shot real dark; shot realbottom dark -testBottom YES
+          shot sample dark -testSample YES; shot samplebottom dark -testSample YES -testBottom YES
+          shot long dark -testSample YES -testPick reminders/f -testTab deck
+          shot checked dark -testSample YES -testChecked YES -testPick reminders/a; shot checkedbottom dark -testSample YES -testChecked YES -testBottom YES
+          shot past dark -testSample YES -testPick reminders/p -testTab past -testBottom YES
+          shot topic dark -testSample YES -testTopic "Financial aid"
+          shot coach dark -testSample YES -demoPreview
+          shot calendar dark -testSample YES -testPick reminders/f -testCalendar YES
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'shots-${{ matrix.name }}', path: /tmp/shots, retention-days: 1 }
+  mac:
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - name: Turn it into a test copy with its own ID and data, sign-in and changes off (this run only)
+        run: |
+          python3 - <<'PY'
+          def sub(p, pairs):
+              s = open(p).read()
+              for a, b in pairs:
+                  assert a in s, (p, a)
+                  s = s.replace(a, b)
+              open(p, 'w').write(s)
+          sub('JaguarsHub.xcodeproj/project.pbxproj', [
+              ('PRODUCT_BUNDLE_IDENTIFIER = com.jaguarshq.teamhub;', 'PRODUCT_BUNDLE_IDENTIFIER = com.jaguarshq.testcopy.reminders;'),
+              ('PRODUCT_NAME = "Jaguars Team Hub";', 'PRODUCT_NAME = "Jaguars Reminders TEST COPY";'),
+              ('INFOPLIST_KEY_CFBundleDisplayName = "Jaguars Team Hub";', 'INFOPLIST_KEY_CFBundleDisplayName = "Jaguars Reminders TEST COPY";')])
+          sub('JaguarsHub/Core/Supabase.swift', [
+              ('appendingPathComponent("Jaguars Hub"', 'appendingPathComponent("Jaguars Reminders TEST COPY"'),
+              ('appendingPathComponent("JAE Team Hub"', 'appendingPathComponent("Jaguars Reminders TEST COPY/none"'),
+              ('private var readOnly = false', 'private var readOnly = true'),
+              ('func setReadOnly(_ on: Bool) { readOnly = on }', 'func setReadOnly(_ on: Bool) {}'),
+              ('        let obj = try await authCall("token?grant_type=password", ["email": email, "password": password])\n        try storeAuth(obj)',
+               '        throw SupabaseError(message: "This is a TEST COPY. Sign-in is off.")')])
+          sub('JaguarsHub/App/Appearance.swift', [('static let standard = Appearance.automatic', 'static let standard = Appearance.dark')])
+          sub('JaguarsHub/App/RootView.swift', [('Kicker(text: "Academy Elite"', 'Kicker(text: "TEST COPY"')])
+          sub('JaguarsHub/App/JaguarsHubApp.swift', [('WindowGroup("Jaguars Team Hub")', 'WindowGroup("Jaguars Reminders TEST COPY")'),
+              ('@Published var section: Section? = .home', '@Published var section: Section? = .reminders')])
+          PY
+      - run: |
+          xcodebuild -project JaguarsHub.xcodeproj -scheme JaguarsHub -configuration Release -destination generic/platform=macOS -derivedDataPath "$RUNNER_TEMP/dd" ONLY_ACTIVE_ARCH=NO ARCHS="arm64 x86_64" -quiet build
+      - run: |
+          cd "$RUNNER_TEMP/dd/Build/Products/Release"; codesign --force --deep -s - "Jaguars Reminders TEST COPY.app"; codesign --verify "Jaguars Reminders TEST COPY.app"
+          mkdir -p /tmp/mac; ditto -c -k --keepParent "Jaguars Reminders TEST COPY.app" /tmp/mac/test-copy.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: mac-test-copy, path: /tmp/mac, retention-days: 1 }
