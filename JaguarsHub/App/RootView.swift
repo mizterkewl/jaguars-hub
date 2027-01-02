@@ -23,7 +23,6 @@ struct RootView: View {
         }
         .font(.jagBody(14))
         .foregroundStyle(Color.jagInk)
-        .followsAppearanceSetting()
         .task { await hub.start() }
         .onChange(of: hub.role) { r in
             if !Section.visible(for: r).contains(nav.section ?? .home) { nav.section = Section.visible(for: r).first }
@@ -46,6 +45,10 @@ struct MainView: View {
         return out
     }
 
+    /// The height the menu can show without scrolling. The website tile sits at the bottom of it, and is bigger where
+    /// there's room. Where there isn't, the tile scrolls below the last menu item, so it never hides one.
+    @State private var menuHeight: CGFloat = 0
+
     #if os(iOS)
     /// On iPhone the split view collapses to one column; picking a section shows it.
     @State private var column: NavigationSplitViewColumn = .sidebar
@@ -62,7 +65,7 @@ struct MainView: View {
     }
 
     var detailStack: some View {
-        NavigationStack {
+        NavigationStack(path: $nav.path) {
             detail(nav.section ?? Section.visible(for: hub.role).first ?? .home)
         }
         .compactWhenNarrow()
@@ -86,10 +89,13 @@ struct MainView: View {
                             }
                             ForEach(g.1) { row($0) }
                         }
+                        Spacer(minLength: 8)
+                        WebsiteMenuTile(tall: menuHeight >= 760)
                     }
                     .padding(.horizontal, 10).padding(.top, 6)
+                    .frame(minHeight: menuHeight, alignment: .top)
                 }
-                AppearanceSwitch().padding(.horizontal, 10).padding(.top, 8)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { menuHeight = $0 }
                 SidebarFooter()
             }
             .background(Theme.side.opacity(0.96))
@@ -249,22 +255,18 @@ struct SettingsView: View {
     @EnvironmentObject var hub: HubStore
     var body: some View {
         Form {
-            Group {
-                LabeledContent("Signed in as", value: hub.email.isEmpty ? "Not signed in" : hub.email)
-                LabeledContent("Role", value: hub.demo ? "Demo coach" : hub.role.isCoach ? "Coach" : "Visitor")
-                if hub.demo { Text("Orders are samples. Your changes stay on this device and are cleared when you sign out.").foregroundStyle(Color.jagMute) }
-                LabeledContent("Data folder") {
-                    #if os(macOS)
-                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([AppPaths.dir]) }
-                    #else
-                    Text(AppPaths.dir.lastPathComponent).foregroundStyle(Color.jagMute)
-                    #endif
-                }
-                AppearancePicker()
-                Link("Privacy Policy", destination: Legal.privacy)
-                Link("Contact thejaeinc@gmail.com", destination: Legal.contact)
+            LabeledContent("Signed in as", value: hub.email.isEmpty ? "Not signed in" : hub.email)
+            LabeledContent("Role", value: hub.demo ? "Demo coach" : hub.role.isCoach ? "Coach" : "Visitor")
+            if hub.demo { Text("Orders are samples. Your changes stay on this device and are cleared when you sign out.").foregroundStyle(Color.jagMute) }
+            LabeledContent("Data folder") {
+                #if os(macOS)
+                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([AppPaths.dir]) }
+                #else
+                Text(AppPaths.dir.lastPathComponent).foregroundStyle(Color.jagMute)
+                #endif
             }
-            .jagFormRows()
+            Link("Privacy Policy", destination: Legal.privacy)
+            Link("Contact thejaeinc@gmail.com", destination: Legal.contact)
         }
         .font(.jagBody(13))
         #if os(macOS)
@@ -272,6 +274,5 @@ struct SettingsView: View {
         #else
         .scrollContentBackground(.hidden)
         #endif
-        .background(Theme.sheet.ignoresSafeArea())
     }
 }

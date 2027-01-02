@@ -10,6 +10,7 @@ struct AnnouncementsSection: View {
     @State private var creating = false
     @State private var deleting: Doc?
     @State private var showAll = false
+    @State private var at: String?
 
     var all: [Doc] {
         hub.list("announcements").sorted {
@@ -45,7 +46,15 @@ struct AnnouncementsSection: View {
                 }
                 .padding(.vertical, 6)
             } else {
-                ForEach(shown) { row($0) }
+                let items = shown, ids = items.map(\.path)
+                HomeDeck(ids: ids, at: $at) { id in
+                    if let d = items.first(where: { $0.path == id }) { board(d) }
+                }
+                if items.count > 1 {
+                    DeckRail(ids: ids, at: $at, name: { id in items.first { $0.path == id }?["title"].str ?? "" }) { id, on in
+                        if let d = items.first(where: { $0.path == id }) { chip(d, on: on) }
+                    }
+                }
             }
         }
         .padding(compact ? 14 : 20)
@@ -63,71 +72,88 @@ struct AnnouncementsSection: View {
         } message: { Text("This can't be undone.") }
     }
 
-    func row(_ d: Doc) -> some View {
+    /// One announcement on a marquee, with a row of light bulbs around it.
+    func board(_ d: Doc) -> some View {
         let important = d["priority"].str == "important"
         let accent: Color = important ? .jagPink : .jagGold
-        return HStack(alignment: .top, spacing: compact ? 10 : 14) {
-            RoundedRectangle(cornerRadius: 2).fill(accent).frame(width: 4).neon(accent, radius: 6)
-            VStack(alignment: .leading, spacing: 6) {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                if d["pinned"].bool { Image(systemName: "pin.fill").font(.system(size: 12)).foregroundStyle(Color.jagGold).accessibilityLabel("Pinned") }
+                Kicker(text: important ? "Important" : "Announcement", color: accent)
+                if expired(d) { Tag(text: "Expired", color: .jagMute) }
+                Spacer(minLength: 4)
+                Text(Dates.pretty(d["date"].str)).font(.jagBody(12)).foregroundStyle(Color.jagMute)
+                coachMenu(d).coachOnly()
+            }
+            Text(d["title"].str.uppercased()).font(.jagDisplay(compact ? 22 : 30)).foregroundStyle(Color.jagTitle).neon(accent, radius: 14)
+                .minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true)
+            if !d["body"].str.isEmpty {
+                Text(d["body"].str).font(.jagBody(compact ? 14.5 : 16)).foregroundStyle(Color.jagInk.opacity(0.9))
+                    .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            }
+            let photos = NewsView.photos(d)
+            if !photos.isEmpty {
                 HStack(spacing: 8) {
-                    if d["pinned"].bool { Image(systemName: "pin.fill").font(.system(size: 11)).foregroundStyle(Color.jagGold) }
-                    if important { Tag(text: "Important", color: .jagPink) }
-                    if expired(d) { Tag(text: "Expired", color: .jagMute) }
-                    Text(d["title"].str).font(.jagBody(16, weight: .bold)).foregroundStyle(Color.jagInk)
-                }
-                let photos = NewsView.photos(d)
-                if !photos.isEmpty {
-                    HStack(spacing: 8) {
-                        ForEach(photos, id: \.self) { id in
-                            MediaImage(id: id).frame(minWidth: 0, maxWidth: compact ? .infinity : 150).frame(height: compact ? 120 : 110)
-                                .clipShape(RoundedRectangle(cornerRadius: 10))
-                        }
-                    }
-                }
-                if !d["body"].str.isEmpty {
-                    Text(d["body"].str).font(.jagBody(13.5)).foregroundStyle(Color.jagInk.opacity(0.85))
-                        .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-                }
-                HStack(spacing: 12) {
-                    Text(Dates.pretty(d["date"].str)).font(.jagBody(11.5)).foregroundStyle(Color.jagMute)
-                    if !d["expires"].str.isEmpty && !expired(d) {
-                        Text("Shows until \(Dates.short(d["expires"].str))").font(.jagBody(11.5)).foregroundStyle(Color.jagMute)
-                    }
-                    if let u = URL(string: d["link"].str), !d["link"].str.isEmpty {
-                        Link(destination: u) { Label("Open link", systemImage: "link").font(.jagBody(11.5, weight: .semibold)) }
-                            .foregroundStyle(Color.jagCyan)
+                    ForEach(photos, id: \.self) { id in
+                        MediaImage(id: id).frame(minWidth: 0, maxWidth: compact ? .infinity : 180).frame(height: compact ? 120 : 130)
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
                     }
                 }
             }
-            .contentShape(Rectangle())
-            .onTapGesture { nav.openNews(d.path) }
-            .help("Open on the News page")
-            Spacer(minLength: compact ? 0 : 8)
-            if compact {
-                Menu {
-                    Button("Open on News page", systemImage: "arrow.up.right.square") { nav.openNews(d.path) }
-                    Button(d["pinned"].bool ? "Unpin" : "Pin to the top", systemImage: d["pinned"].bool ? "pin.slash" : "pin") {
-                        hub.update(d.path) { $0["pinned"] = .bool(!d["pinned"].bool) }
-                    }.coachOnly()
-                    Button("Edit", systemImage: "pencil") { editing = d }.coachOnly()
-                    Button("Delete", systemImage: "trash", role: .destructive) { deleting = d }.coachOnly()
-                } label: { Image(systemName: "ellipsis.circle").font(.system(size: 18)).foregroundStyle(Color.jagMute) }
-            } else {
-            HStack(spacing: 4) {
-                Button { nav.openNews(d.path) } label: { Image(systemName: "arrow.up.right.square") }.help("Open on the News page")
-                Button { hub.update(d.path) { $0["pinned"] = .bool(!d["pinned"].bool) } } label: {
-                    Image(systemName: d["pinned"].bool ? "pin.slash" : "pin")
-                }.help(d["pinned"].bool ? "Unpin" : "Pin to the top").coachOnly()
-                Button { editing = d } label: { Image(systemName: "pencil") }.help("Edit").coachOnly()
-                Button { deleting = d } label: { Image(systemName: "trash") }.help("Delete").coachOnly()
-            }
-            .buttonStyle(.plain).foregroundStyle(Color.jagMute).font(.system(size: 13))
+            Spacer(minLength: 0)
+            FlowRow(spacing: 10) {
+                Button { nav.openNews(d.path) } label: { Label("Read on News", systemImage: "arrow.right") }
+                    .buttonStyle(.jag(accent, prominent: false, compact: true))
+                if let u = URL(string: d["link"].str), !d["link"].str.isEmpty {
+                    Link(destination: u) { Label("Open Link", systemImage: "link") }.buttonStyle(.jag(.jagCyan, prominent: false, compact: true))
+                }
+                if !d["expires"].str.isEmpty && !expired(d) {
+                    Text("Shows until \(Dates.short(d["expires"].str))").font(.jagBody(12)).foregroundStyle(Color.jagMute).padding(.vertical, 6)
+                }
             }
         }
-        .padding(compact ? 12 : 14)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.line))
+        .padding(compact ? 22 : 28)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(alignment: .bottomTrailing) {
+            Image(systemName: "megaphone.fill").font(.system(size: compact ? 110 : 150)).foregroundStyle(accent.opacity(0.07))
+                .rotationEffect(.degrees(-12)).offset(x: 16, y: 20).accessibilityHidden(true)
+        }
+        .background(LinearGradient(colors: [accent.opacity(0.16), .clear], startPoint: .top, endPoint: .bottom))
+        .background(Theme.tile)
+        .clipShape(shape)
+        .overlay(shape.stroke(accent.opacity(0.35)))
+        .overlay {
+            RoundedRectangle(cornerRadius: 13, style: .continuous).inset(by: 9)
+                .stroke(accent, style: StrokeStyle(lineWidth: 4, lineCap: .round, dash: [0.1, 15]))
+                .glow(color: accent, radius: 4).allowsHitTesting(false)
+        }
+        .padding(1)
         .opacity(expired(d) ? 0.55 : 1)
+    }
+
+    func coachMenu(_ d: Doc) -> some View {
+        Menu {
+            Button(d["pinned"].bool ? "Unpin" : "Pin to the top", systemImage: d["pinned"].bool ? "pin.slash" : "pin") {
+                hub.update(d.path) { $0["pinned"] = .bool(!d["pinned"].bool) }
+            }
+            Button("Edit", systemImage: "pencil") { editing = d }
+            Button("Delete", systemImage: "trash", role: .destructive) { deleting = d }
+        } label: {
+            Label("Edit this announcement", systemImage: "ellipsis.circle").labelStyle(.iconOnly).font(.system(size: 18)).foregroundStyle(Color.jagMute)
+        }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .accessibilityLabel("Edit this announcement")
+    }
+
+    /// The button for one announcement, when there are several.
+    func chip(_ d: Doc, on: Bool) -> some View {
+        let accent: Color = d["priority"].str == "important" ? .jagPink : .jagGold
+        return Text(d["title"].str).font(.jagBody(13, weight: .bold)).lineLimit(1).frame(maxWidth: 200)
+            .foregroundStyle(on ? Color.jagTitle : Color.jagMute)
+            .padding(.horizontal, 14).padding(.vertical, 9)
+            .background(accent.opacity(on ? 0.25 : 0.06), in: Capsule())
+            .overlay(Capsule().stroke(accent.opacity(on ? 0.9 : 0.25)))
     }
 }
 

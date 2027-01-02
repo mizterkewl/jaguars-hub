@@ -5,9 +5,13 @@ Native app (SwiftUI) for Mac, iPhone and iPad, for Jaguars Academy Elite Inc. On
 - **Coach:** Home, Join & Tryouts, Schedule, Reminders, Roster, Games & Box Scores, Season Stats, High School Stats, Gallery, News, Store & Orders.
 - **Everyone else:** Home, Join & Tryouts, Schedule, Reminders, Roster, Games & Box Scores, Season Stats, High School Stats, Gallery and News, without signing in.
 
+Checking off a reminder is personal: the check is saved on that device only and nobody else sees it.
+
+The side menu has a button to the program's website, jaguarshq.com. It opens in the browser, because the site takes donations and Apple wants those kept out of apps. It's in `JaguarsHub/Views/WebsitePromo.swift`.
+
 Join & Tryouts links to the official registration form on Cognito Forms, which opens in the browser, so the app never handles those details. Tryout dates are Schedule events with the type "Tryout".
 
-The app has a light and a dark look. The switch at the bottom of the side menu offers Light, Dark and Auto (also under **Appearance** in Settings and in the Mac's View menu); Auto follows the device and is the starting choice. Each device remembers its own. Colours for both looks are in `JaguarsHub/App/Theme.swift`.
+The app is dark only, whatever the device is set to. Its colours are in `JaguarsHub/App/Theme.swift`.
 
 Orders and birth dates are for the coach only. `supabase/public-read.sql` is what enforces that; hiding a page in the app isn't enough. A new kind of record stays private until its name is added to the list in that file.
 

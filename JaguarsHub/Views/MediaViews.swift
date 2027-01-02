@@ -191,7 +191,6 @@ struct MediaDetail: View {
             .padding(12)
             if doc.collection == "gallery" && hub.role.isCoach { quickTags }
         }
-        .background(Theme.sheet.ignoresSafeArea())
         .onAppear { caption = doc["caption"].str }
     }
 
@@ -313,7 +312,6 @@ struct NewsView: View {
                     Button("Done") { viewingPhoto = nil }.keyboardShortcut(.cancelAction)
                 }.padding(12)
             }
-            .background(Theme.sheet.ignoresSafeArea())
         }
         .confirmDelete("this post", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
             if let d = deleting { hub.delete(d.path) }

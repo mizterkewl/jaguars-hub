@@ -50,7 +50,7 @@ struct PlayerProfileView: View {
                 if !p["num"].str.isEmpty {
                     Text("#\(p["num"].str)").font(.jagDisplay(compact ? 15 : 18)).foregroundStyle(.white)
                         .padding(.horizontal, 10).padding(.vertical, 4)
-                        .background(Color.jagBrandPink, in: Capsule()).neon(.jagPink, radius: 8)
+                        .background(Color.jagPink, in: Capsule()).neon(.jagPink, radius: 8)
                 }
             }
             VStack(alignment: .leading, spacing: 8) {
