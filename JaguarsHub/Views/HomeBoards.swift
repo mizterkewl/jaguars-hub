@@ -74,7 +74,7 @@ struct ComingUpSection: View {
     @State private var at: String?
 
     var body: some View {
-        let events = Array(ScheduleView.events(hub).filter { !$0.eventIsOver() }.prefix(8))
+        let events = Self.next(ScheduleView.events(hub).filter { !$0.eventIsOver() })
         let ids = events.map(\.path)
         HomeSection(title: "Coming up", icon: "ticket.fill", color: .jagPink) {
             Button("Open Schedule") { nav.section = .schedule }.buttonStyle(.jag(.jagPink, prominent: false, compact: true))
@@ -103,6 +103,13 @@ struct ComingUpSection: View {
                 }
             }
         }
+    }
+
+    /// The next 8 events. Up to 4 games and tournaments always get a ticket, even behind a long run of practices.
+    private static func next(_ all: [Doc]) -> [Doc] {
+        let games = Set(all.filter { ["Game", "Tournament", "Scrimmage"].contains($0["type"].str) }.prefix(4).map(\.path))
+        let others = Set(all.filter { !games.contains($0.path) }.prefix(8 - games.count).map(\.path))
+        return all.filter { games.contains($0.path) || others.contains($0.path) }
     }
 
     private func dateButton(_ e: Doc, on: Bool) -> some View {
