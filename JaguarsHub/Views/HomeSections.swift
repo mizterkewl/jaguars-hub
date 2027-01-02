@@ -176,7 +176,7 @@ struct HighlightsSection: View {
                     Image(systemName: "play.fill").font(.system(size: 20, weight: .bold)).foregroundStyle(.white)
                         .frame(width: 50, height: 50).background(Color.jagPink.opacity(0.9), in: Circle()).neon(.jagPink, radius: 10)
                     if featured {
-                        VStack { HStack { Tag(text: "Highlight", color: .jagGold).environment(\.colorScheme, .dark).padding(8); Spacer() }; Spacer() }
+                        VStack { HStack { Tag(text: "Highlight", color: .jagGold).padding(8); Spacer() }; Spacer() }
                     }
                 }
                 .frame(width: 236, height: 136)
@@ -232,23 +232,20 @@ struct HighlightEditor: View {
         VStack(spacing: 0) {
             Text("ADD HIGHLIGHT").font(.jagDisplay(18)).neon(.jagPink, radius: 8).padding(.top, 20)
             Form {
-                Group {
-                    TextField("Title", text: field($d, "title"))
-                    TextField("Description", text: field($d, "desc"), axis: .vertical).lineLimit(2...5)
-                    Picker("Player", selection: field($d, "pid")) {
-                        Text("Whole team").tag("")
-                        ForEach(hub.players.filter { $0["active"].bool }) { Text($0["name"].str).tag($0.key) }
-                    }
-                    DatePicker("Date", selection: dateField($d, "date"), displayedComponents: .date)
-                    LabeledContent("Video") {
-                        HStack {
-                            Text(file?.lastPathComponent ?? "None chosen").foregroundStyle(Color.jagMute).lineLimit(1)
-                            Button("Choose…") { picking = true }.buttonStyle(.jag(.jagBlue, prominent: false, compact: true))
-                        }
-                    }
-                    if !message.isEmpty { Text(message).foregroundStyle(Color.jagGold) }
+                TextField("Title", text: field($d, "title"))
+                TextField("Description", text: field($d, "desc"), axis: .vertical).lineLimit(2...5)
+                Picker("Player", selection: field($d, "pid")) {
+                    Text("Whole team").tag("")
+                    ForEach(hub.players.filter { $0["active"].bool }) { Text($0["name"].str).tag($0.key) }
                 }
-                .jagFormRows()
+                DatePicker("Date", selection: dateField($d, "date"), displayedComponents: .date)
+                LabeledContent("Video") {
+                    HStack {
+                        Text(file?.lastPathComponent ?? "None chosen").foregroundStyle(Color.jagMute).lineLimit(1)
+                        Button("Choose…") { picking = true }.buttonStyle(.jag(.jagBlue, prominent: false, compact: true))
+                    }
+                }
+                if !message.isEmpty { Text(message).foregroundStyle(Color.jagGold) }
             }
             .formStyle(.grouped).scrollContentBackground(.hidden).font(.jagBody(13.5))
             HStack {
@@ -334,26 +331,8 @@ struct CollegeSection: View {
                 }
                 column("Upcoming deadlines", .jagPink) {
                     if deadlines.isEmpty { empty("No college deadlines coming up.") }
-                    ForEach(deadlines.prefix(5)) { r in
-                        HStack(alignment: .top, spacing: 10) {
-                            VStack(spacing: 0) {
-                                Text((Dates.day(r["date"].str)?.formatted(.dateTime.month(.abbreviated)) ?? "").uppercased())
-                                    .font(.jagKicker(8.5)).foregroundStyle(Color.jagPink)
-                                Text(Dates.day(r["date"].str)?.formatted(.dateTime.day()) ?? "").font(.jagDisplay(16))
-                            }
-                            .frame(width: 36)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(r["title"].str).font(.jagBody(12.5, weight: .semibold)).lineLimit(2)
-                                HStack(spacing: 6) {
-                                    Text(r["cat"].str).font(.jagBody(10.5)).foregroundStyle(Color.jagMute)
-                                    if let u = URL(string: r["link"].str), !r["link"].str.isEmpty {
-                                        Link("Details", destination: u).font(.jagBody(10.5, weight: .semibold)).foregroundStyle(Color.jagCyan)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if deadlines.count > 5 {
+                    if !deadlines.isEmpty { DeadlineDials(deadlines: Array(deadlines.prefix(6))) }
+                    if deadlines.count > 6 {
                         Button("All \(deadlines.count) in Reminders") { nav.section = .reminders }.buttonStyle(.plain)
                             .font(.jagBody(11.5, weight: .semibold)).foregroundStyle(Color.jagCyan)
                     }

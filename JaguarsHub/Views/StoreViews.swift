@@ -342,8 +342,8 @@ struct OrdersView: View {
             HomeSection(title: "Payment & Contact", icon: "creditcard.fill", color: .jagGreen) { EmptyView() } content: {
                 Text("Families pay after Coach Steve confirms sizes and the total, with the player's name and \"gear\" in the note.")
                     .font(.jagBody(12.5)).foregroundStyle(Color.jagMute).fixedSize(horizontal: false, vertical: true)
-                payRow("$", "Cash App", Store.cashTag, Store.cashURL, Color(light: 0x0B7A2A, dark: 0x00D632))
-                payRow("V", "Venmo", Store.venmo, Store.venmoURL, Color(light: 0x0062BD, dark: 0x008CFF))
+                payRow("$", "Cash App", Store.cashTag, Store.cashURL, Color(hex: 0x00D632))
+                payRow("V", "Venmo", Store.venmo, Store.venmoURL, Color(hex: 0x008CFF))
                 payRow("@", "Order email", Store.email, "mailto:" + Store.email, .jagPink)
                 payRow("★", "Fan store", "Prep Sportswear", Store.fanStore, .jagGold)
             }
@@ -390,40 +390,37 @@ struct OrderRequestEditor: View {
         VStack(spacing: 0) {
             Text("NEW ORDER REQUEST").font(.jagDisplay(18)).neon(.jagPink, radius: 8).padding(.top, 20)
             Form {
-                Group {
-                    SwiftUI.Section("Items") {
-                        ForEach($items) { $item in
-                            #if os(iOS)
-                            VStack(alignment: .leading, spacing: 8) {
-                                productPicker($item.name)
-                                HStack { itemOptions($item) }
-                            }
-                            #else
-                            HStack {
-                                productPicker($item.name)
-                                itemOptions($item)
-                            }
-                            #endif
+                SwiftUI.Section("Items") {
+                    ForEach($items) { $item in
+                        #if os(iOS)
+                        VStack(alignment: .leading, spacing: 8) {
+                            productPicker($item.name)
+                            HStack { itemOptions($item) }
                         }
+                        #else
                         HStack {
-                            Button { items.append(Item()) } label: { Label("Add Item", systemImage: "plus") }.buttonStyle(.jag(.jagBlue, prominent: false, compact: true))
-                            Spacer()
-                            Text("Total \(Store.money(total))").font(.jagNumber(20)).foregroundStyle(Color.jagGold)
+                            productPicker($item.name)
+                            itemOptions($item)
                         }
+                        #endif
                     }
-                    SwiftUI.Section("Family") {
-                        TextField("Parent name (optional)", text: $parent)
-                        Picker("Player", selection: $player) {
-                            Text("Choose…").tag("")
-                            ForEach(hub.players.filter { $0["active"].bool }) { Text($0["name"].str).tag($0["name"].str) }
-                        }
-                        TextField("Phone (optional)", text: $phone)
-                        TextField("Email (optional)", text: $email)
-                        TextField("Notes (name on the back, shoe size, pickup)", text: $notes, axis: .vertical).lineLimit(2...4)
-                        Picker("Status", selection: $status) { ForEach(Store.statuses, id: \.self) { Text($0) } }
+                    HStack {
+                        Button { items.append(Item()) } label: { Label("Add Item", systemImage: "plus") }.buttonStyle(.jag(.jagBlue, prominent: false, compact: true))
+                        Spacer()
+                        Text("Total \(Store.money(total))").font(.jagNumber(20)).foregroundStyle(Color.jagGold)
                     }
                 }
-                .jagFormRows()
+                SwiftUI.Section("Family") {
+                    TextField("Parent name (optional)", text: $parent)
+                    Picker("Player", selection: $player) {
+                        Text("Choose…").tag("")
+                        ForEach(hub.players.filter { $0["active"].bool }) { Text($0["name"].str).tag($0["name"].str) }
+                    }
+                    TextField("Phone (optional)", text: $phone)
+                    TextField("Email (optional)", text: $email)
+                    TextField("Notes (name on the back, shoe size, pickup)", text: $notes, axis: .vertical).lineLimit(2...4)
+                    Picker("Status", selection: $status) { ForEach(Store.statuses, id: \.self) { Text($0) } }
+                }
             }
             .formStyle(.grouped).scrollContentBackground(.hidden).font(.jagBody(13.5))
             HStack {

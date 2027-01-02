@@ -275,7 +275,6 @@ struct VideoPlayerSheet: View {
             }
             .padding(12)
         }
-        .background(Theme.sheet.ignoresSafeArea())
         .confirmationDialog("Delete this video?", isPresented: $confirming, titleVisibility: .visible) {
             Button("Delete Video", role: .destructive) { dismiss(); onDelete?() }
         } message: {

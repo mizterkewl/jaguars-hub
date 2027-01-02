@@ -454,6 +454,7 @@ enum Games {
 
 struct GamesView: View {
     @EnvironmentObject var hub: HubStore
+    @EnvironmentObject var nav: Navigator
     @State private var selection: String?
     @State private var adding = false
     @State private var deleting: Doc?
@@ -495,7 +496,10 @@ struct GamesView: View {
         .confirmDelete("this game and its box score", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
             if let d = deleting { hub.delete(d.path); if selection == d.path { selection = nil } }
         }
-        .onAppear { if selection == nil { selection = games.first?.path } }
+        .onAppear {
+            if let g = nav.game { selection = g; nav.game = nil }   // opened from the Schedule
+            else if selection == nil { selection = games.first?.path }
+        }
     }
 }
 

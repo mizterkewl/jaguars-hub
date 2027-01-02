@@ -27,10 +27,6 @@ struct JaguarsHubApp: App {
         .windowToolbarStyle(.unified(showsTitle: false))
         .commands {
             CommandGroup(replacing: .newItem) {}
-            CommandGroup(before: .toolbar) {
-                AppearancePicker()
-                Divider()
-            }
             CommandMenu("Team") {
                 Button("Sync Now") { Task { await hub.sync() } }
                     .keyboardShortcut("r")
@@ -57,6 +53,8 @@ struct JaguarsHubApp: App {
 
 #if os(macOS)
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// Dark in every window, sheets and Settings included, even when the Mac is set to light.
+    func applicationWillFinishLaunching(_ n: Notification) { NSApp.appearance = NSAppearance(named: .darkAqua) }
     func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { true }
 }
 #else
@@ -72,11 +70,20 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 @MainActor
 final class Navigator: ObservableObject {
     static let shared = Navigator()
-    @Published var section: Section? = .home
+    /// Picking a page, even the one on show, closes an event or player left open. Otherwise it would cover the new page.
+    @Published var section: Section? = .home { didSet { if !path.isEmpty { path = NavigationPath() } } }
+    /// The event or player opened on top of the page.
+    @Published var path = NavigationPath()
     /// The news post or announcement to show on the News page (its doc path).
     @Published var newsArticle: String?
+    /// The game to show on Games & Box Scores (its doc path).
+    @Published var game: String?
+    /// The reminder to put on the clock on the Reminders page (its doc path).
+    @Published var reminder: String?
 
     func openNews(_ path: String) { newsArticle = path; section = .news }
+    func openGame(_ path: String) { game = path; section = .games }
+    func openReminder(_ path: String) { reminder = path; section = .reminders }
 }
 
 enum Section: String, CaseIterable, Identifiable, Hashable {
