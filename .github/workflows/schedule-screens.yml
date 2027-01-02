@@ -1,4 +1,4 @@
-# TEMPORARY (run 1): pictures of the Schedule page on simulators, and a Mac test copy. Removed before merging.
+# TEMPORARY (run 2): pictures of the Schedule page on simulators, and a Mac test copy. Removed before merging.
 name: Schedule page pictures
 on:
   push:
@@ -69,7 +69,7 @@ jobs:
         run: |
           D=$(xcrun simctl list devices available | grep -E '${{ matrix.device }}' | head -1 | grep -oE '[0-9A-F-]{36}')
           echo "D=$D" >> "$GITHUB_ENV"; xcrun simctl list devices available | grep "$D"
-          xcodebuild -project JaguarsHub.xcodeproj -scheme JaguarsHub -configuration Debug -destination "id=$D" -derivedDataPath "$RUNNER_TEMP/dd" -quiet build 2>&1 | grep -E "error:|warning: .*(Schedule|Event)|FAILED" ; exit ${PIPESTATUS[0]}
+          xcodebuild -project JaguarsHub.xcodeproj -scheme JaguarsHub -configuration Debug -destination "id=$D" -derivedDataPath "$RUNNER_TEMP/dd" -quiet build
       - name: Pictures
         run: |
           mkdir -p /tmp/shots; set -x
@@ -125,7 +125,7 @@ jobs:
               ('@Published var section: Section? = .home', '@Published var section: Section? = .schedule')])
           PY
       - run: |
-          xcodebuild -project JaguarsHub.xcodeproj -scheme JaguarsHub -configuration Release -destination generic/platform=macOS -derivedDataPath "$RUNNER_TEMP/dd" ONLY_ACTIVE_ARCH=NO ARCHS="arm64 x86_64" -quiet build 2>&1 | grep -E "error:|warning: .*(Schedule|Event)|FAILED"; exit ${PIPESTATUS[0]}
+          xcodebuild -project JaguarsHub.xcodeproj -scheme JaguarsHub -configuration Release -destination generic/platform=macOS -derivedDataPath "$RUNNER_TEMP/dd" ONLY_ACTIVE_ARCH=NO ARCHS="arm64 x86_64" -quiet build
       - run: |
           cd "$RUNNER_TEMP/dd/Build/Products/Release"; codesign --force --deep -s - "Jaguars Schedule TEST COPY.app"; codesign --verify "Jaguars Schedule TEST COPY.app"
           mkdir -p /tmp/mac; ditto -c -k --keepParent "Jaguars Schedule TEST COPY.app" /tmp/mac/test-copy.zip
