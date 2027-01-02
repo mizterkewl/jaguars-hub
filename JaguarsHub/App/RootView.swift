@@ -65,11 +65,9 @@ struct MainView: View {
     }
 
     var detailStack: some View {
-        NavigationStack {
+        NavigationStack(path: $nav.path) {
             detail(nav.section ?? Section.visible(for: hub.role).first ?? .home)
         }
-        // A new stack for each page. Otherwise an event or player left open covers the next page with a blank one.
-        .id("\(nav.section?.rawValue ?? "") \(nav.again)")
         .compactWhenNarrow()
     }
 
@@ -120,7 +118,7 @@ struct MainView: View {
     func row(_ s: Section) -> some View {
         let on = (nav.section ?? .home) == s
         return Button {
-            nav.go(s)
+            nav.section = s
             #if os(iOS)
             column = .detail
             #endif

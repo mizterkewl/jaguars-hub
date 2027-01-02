@@ -733,14 +733,14 @@ struct EventPage: View {
     func hero(_ e: Doc) -> some View {
         let c = e.eventColor
         return VStack(alignment: .leading, spacing: 18) {
+            let title = Text(e.eventTitle.uppercased()).font(.jagDisplay(compact ? 24 : 34)).foregroundStyle(Color.jagTitle).neon(c, radius: 14)
+                .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
             HStack(spacing: compact ? 16 : 24) {
                 EventDateBadge(date: e["date"].str, color: c, scale: compact ? 1.3 : 1.7)
                 VStack(alignment: .leading, spacing: 8) {
                     Kicker(text: e.eventIsOn() ? "Happening now" : e.eventIsOver() && e["date"].str == Dates.today ? "Finished today" : e.eventCountdown,
                            color: e.eventIsOn() ? .jagGreen : c)
-                    Text(e.eventTitle.uppercased()).font(.jagDisplay(compact ? 24 : 34)).foregroundStyle(Color.jagTitle).neon(c, radius: 14)
-                        .minimumScaleFactor(0.6).fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
+                    if !compact { title }
                     FlowRow(spacing: 8) {
                         if !e["team"].str.isEmpty { Tag(text: e["team"].str, color: RosterCard.accent(e["team"].str)) }
                         if !e["opp"].str.isEmpty && !e["site"].str.isEmpty { Tag(text: e["site"].str, color: .jagGold) }
@@ -748,6 +748,7 @@ struct EventPage: View {
                 }
                 Spacer(minLength: 0)
             }
+            if compact { title }   // beside the date there's too little room for a long word
             FlowRow(spacing: 10) {
                 if !e.eventIsOver() { AddToCalendarButton(event: e) }
                 if let map = e.eventMap {

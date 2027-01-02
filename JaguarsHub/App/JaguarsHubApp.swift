@@ -34,7 +34,7 @@ struct JaguarsHubApp: App {
                 Divider()
                 ForEach(Section.visible(for: hub.role)) { s in
                     if let k = s.shortcut {
-                        Button(s.title) { nav.go(s) }.keyboardShortcut(k)
+                        Button(s.title) { nav.section = s }.keyboardShortcut(k)
                     }
                 }
                 Divider()
@@ -70,7 +70,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 @MainActor
 final class Navigator: ObservableObject {
     static let shared = Navigator()
-    @Published var section: Section? = .home
+    /// Picking a page, even the one on show, closes an event or player left open. Otherwise it would cover the new page.
+    @Published var section: Section? = .home { didSet { if !path.isEmpty { path = NavigationPath() } } }
+    /// The event or player opened on top of the page.
+    @Published var path = NavigationPath()
     /// The news post or announcement to show on the News page (its doc path).
     @Published var newsArticle: String?
     /// The game to show on Games & Box Scores (its doc path).
@@ -78,13 +81,6 @@ final class Navigator: ObservableObject {
     /// The reminder to put on the clock on the Reminders page (its doc path).
     @Published var reminder: String?
 
-    /// Counts the times the page already on show was picked again.
-    @Published private(set) var again = 0
-
-    /// Opens a page from the menu. Picking the page on show closes an event or player left open on it.
-    func go(_ s: Section) {
-        if section == s { again += 1 } else { section = s }
-    }
     func openNews(_ path: String) { newsArticle = path; section = .news }
     func openGame(_ path: String) { game = path; section = .games }
     func openReminder(_ path: String) { reminder = path; section = .reminders }
