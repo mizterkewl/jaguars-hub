@@ -1,0 +1,86 @@
+# TEMPORARY: pictures of the website button on simulators, and a Mac test copy. Removed before merging.
+name: Website button pictures
+on:
+  push:
+    branches: [claude/project-thread-jfoggo]
+    paths: [.github/workflows/website-screens.yml]
+permissions:
+  contents: read
+jobs:
+  sims:
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: phone, device: '^ +iPhone 17 \(' }
+          - { name: small, device: '^ +iPhone (16e|17e|SE)' }
+          - { name: pad, device: '^ +iPad (Air 11|mini|\()' }
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - name: Open pages from launch arguments (this run only)
+        run: |
+          sed -i '' 's/column: NavigationSplitViewColumn = .sidebar/column: NavigationSplitViewColumn = UserDefaults.standard.string(forKey: "testSection") == nil ? .sidebar : .detail/; s/NavigationSplitView(preferredCompactColumn/NavigationSplitView(columnVisibility: .constant(.all), preferredCompactColumn/' JaguarsHub/App/RootView.swift
+          sed -i '' 's/        .jagPage("Home")/        .defaultScrollAnchor(.bottom).jagPage("Home")/' JaguarsHub/Views/ScheduleViews.swift
+          git diff --stat
+      - name: Build
+        run: |
+          D=$(xcrun simctl list devices available | grep -E '${{ matrix.device }}' | head -1 | grep -oE '[0-9A-F-]{36}')
+          echo "D=$D" >> "$GITHUB_ENV"; xcrun simctl list devices available | grep "$D"
+          xcodebuild -project JaguarsHub.xcodeproj -scheme JaguarsHub -configuration Debug -destination "id=$D" -derivedDataPath "$RUNNER_TEMP/dd" -quiet build
+      - name: Pictures
+        run: |
+          mkdir -p /tmp/shots; set -x
+          APP=$(find "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name 'Jaguars*.app')
+          ID=com.jaguarshq.teamhub; N=${{ matrix.name }}
+          xcrun simctl boot "$D"; xcrun simctl bootstatus "$D" -b; xcrun simctl install "$D" "$APP"
+          W=40
+          for look in dark light; do
+            for page in menu home; do
+              [ "$N" = pad ] && [ $page = menu ] && continue
+              A=(-appearance $look -newYearParty2027 NO); [ $page = home ] && A+=(-testSection home)
+              xcrun simctl terminate "$D" $ID || true
+              xcrun simctl launch "$D" $ID "${A[@]}"; sleep $W; W=25
+              xcrun simctl io "$D" screenshot "/tmp/shots/$N-$page-$look.png"
+            done
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'shots-${{ matrix.name }}', path: /tmp/shots, retention-days: 1 }
+  mac:
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - name: Turn it into a test copy with its own ID and data, sign-in and changes off (this run only)
+        run: |
+          python3 - <<'PY'
+          def sub(p, pairs):
+              s = open(p).read()
+              for a, b in pairs:
+                  assert a in s, (p, a)
+                  s = s.replace(a, b)
+              open(p, 'w').write(s)
+          sub('JaguarsHub.xcodeproj/project.pbxproj', [
+              ('PRODUCT_BUNDLE_IDENTIFIER = com.jaguarshq.teamhub;', 'PRODUCT_BUNDLE_IDENTIFIER = com.jaguarshq.testcopy.website;'),
+              ('PRODUCT_NAME = "Jaguars Team Hub";', 'PRODUCT_NAME = "Jaguars TEST COPY";'),
+              ('INFOPLIST_KEY_CFBundleDisplayName = "Jaguars Team Hub";', 'INFOPLIST_KEY_CFBundleDisplayName = "Jaguars TEST COPY";')])
+          sub('JaguarsHub/Core/Supabase.swift', [
+              ('appendingPathComponent("Jaguars Hub"', 'appendingPathComponent("Jaguars TEST COPY"'),
+              ('appendingPathComponent("JAE Team Hub"', 'appendingPathComponent("Jaguars TEST COPY/none"'),
+              ('private var readOnly = false', 'private var readOnly = true'),
+              ('func setReadOnly(_ on: Bool) { readOnly = on }', 'func setReadOnly(_ on: Bool) {}'),
+              ('        let obj = try await authCall("token?grant_type=password", ["email": email, "password": password])\n        try storeAuth(obj)',
+               '        throw SupabaseError(message: "This is a TEST COPY. Sign-in is off.")')])
+          sub('JaguarsHub/App/RootView.swift', [('Kicker(text: "Academy Elite"', 'Kicker(text: "TEST COPY"')])
+          sub('JaguarsHub/App/JaguarsHubApp.swift', [('WindowGroup("Jaguars Team Hub")', 'WindowGroup("Jaguars TEST COPY")')])
+          PY
+      - run: xcodebuild -project JaguarsHub.xcodeproj -scheme JaguarsHub -configuration Release -destination generic/platform=macOS -derivedDataPath "$RUNNER_TEMP/dd" ONLY_ACTIVE_ARCH=NO ARCHS="arm64 x86_64" -quiet build
+      - run: |
+          cd "$RUNNER_TEMP/dd/Build/Products/Release"; codesign --force --deep -s - "Jaguars TEST COPY.app"; codesign --verify "Jaguars TEST COPY.app"
+          mkdir -p /tmp/mac; ditto -c -k --keepParent "Jaguars TEST COPY.app" /tmp/mac/test-copy.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: mac-test-copy, path: /tmp/mac, retention-days: 1 }
