@@ -375,3 +375,74 @@ private struct HeadlineThumb: View {
             .opacity(on ? 1 : 0.6)
     }
 }
+
+// MARK: College deadlines
+
+/// A dial for each deadline that fills up as the day gets closer. Picking one shows what it's for.
+struct DeadlineDials: View {
+    @EnvironmentObject var nav: Navigator
+    let deadlines: [Doc]
+    @State private var at: String?
+
+    var body: some View {
+        let picked = deadlines.first { $0.path == at } ?? deadlines[0]
+        VStack(alignment: .leading, spacing: 12) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 12) {
+                ForEach(deadlines) { r in
+                    Button { withAnimation(.snappy) { at = r.path } } label: { dial(r, on: r.path == picked.path) }
+                        .buttonStyle(RosterCardPress())
+                        .accessibilityLabel("\(r["title"].str), \(r.eventCountdown)")
+                        .accessibilityAddTraits(r.path == picked.path ? .isSelected : [])
+                }
+            }
+            details(picked)
+        }
+    }
+
+    private func dial(_ r: Doc, on: Bool) -> some View {
+        let c = ReminderTopic.color(r["cat"].str), n = days(r)
+        return ZStack {
+            Circle().stroke(c.opacity(0.18), lineWidth: 5)
+            Circle().trim(from: 0, to: max(0.04, 1 - Double(min(n, 90)) / 90))   // starts to fill 90 days out
+                .stroke(c, style: StrokeStyle(lineWidth: 5, lineCap: .round)).rotationEffect(.degrees(-90))
+            VStack(spacing: 0) {
+                Text(n == 0 ? "!" : "\(n)").font(.jagNumber(23)).foregroundStyle(Color.jagTitle).monospacedDigit()
+                Text(n == 0 ? "TODAY" : n == 1 ? "DAY" : "DAYS").font(.jagKicker(8)).foregroundStyle(Color.jagMute)
+            }
+        }
+        .frame(width: 64, height: 64)
+        .background(c.opacity(on ? 0.22 : 0), in: Circle())
+        .glow(color: on ? c.opacity(0.6) : .clear, radius: 8)
+        .opacity(on ? 1 : 0.7)
+        .padding(3)
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
+    }
+
+    private func details(_ r: Doc) -> some View {
+        let cat = r["cat"].str, c = ReminderTopic.color(cat)
+        return Button { nav.openReminder(r.path) } label: {
+            HStack(spacing: 10) {
+                Image(systemName: ReminderTopic.icon(cat)).font(.system(size: 17, weight: .bold)).foregroundStyle(c).frame(width: 24)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(r["title"].str).font(.jagBody(13, weight: .bold)).foregroundStyle(Color.jagTitle).lineLimit(3).multilineTextAlignment(.leading)
+                    Text("\(ReminderTopic.short(cat)) · \(Dates.short(r["date"].str))").font(.jagBody(11.5)).foregroundStyle(Color.jagMute).lineLimit(1)
+                }
+                Spacer(minLength: 2)
+                Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(c)
+            }
+            .padding(11)
+            .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
+            .background(c.opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(c.opacity(0.4)))
+            .contentShape(RoundedRectangle(cornerRadius: 14))
+        }
+        .buttonStyle(RosterCardPress())
+        .accessibilityHint("Opens the reminder")
+    }
+
+    private func days(_ r: Doc) -> Int {
+        guard let d = Dates.day(r["date"].str), let t = Dates.day(Dates.today) else { return 0 }
+        return max(0, Calendar.current.dateComponents([.day], from: t, to: d).day ?? 0)
+    }
+}

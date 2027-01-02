@@ -331,26 +331,8 @@ struct CollegeSection: View {
                 }
                 column("Upcoming deadlines", .jagPink) {
                     if deadlines.isEmpty { empty("No college deadlines coming up.") }
-                    ForEach(deadlines.prefix(5)) { r in
-                        HStack(alignment: .top, spacing: 10) {
-                            VStack(spacing: 0) {
-                                Text((Dates.day(r["date"].str)?.formatted(.dateTime.month(.abbreviated)) ?? "").uppercased())
-                                    .font(.jagKicker(8.5)).foregroundStyle(Color.jagPink)
-                                Text(Dates.day(r["date"].str)?.formatted(.dateTime.day()) ?? "").font(.jagDisplay(16))
-                            }
-                            .frame(width: 36)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(r["title"].str).font(.jagBody(12.5, weight: .semibold)).lineLimit(2)
-                                HStack(spacing: 6) {
-                                    Text(r["cat"].str).font(.jagBody(10.5)).foregroundStyle(Color.jagMute)
-                                    if let u = URL(string: r["link"].str), !r["link"].str.isEmpty {
-                                        Link("Details", destination: u).font(.jagBody(10.5, weight: .semibold)).foregroundStyle(Color.jagCyan)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if deadlines.count > 5 {
+                    if !deadlines.isEmpty { DeadlineDials(deadlines: Array(deadlines.prefix(6))) }
+                    if deadlines.count > 6 {
                         Button("All \(deadlines.count) in Reminders") { nav.section = .reminders }.buttonStyle(.plain)
                             .font(.jagBody(11.5, weight: .semibold)).foregroundStyle(Color.jagCyan)
                     }

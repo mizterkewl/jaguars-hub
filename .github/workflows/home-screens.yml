@@ -35,7 +35,10 @@ jobs:
           U = 'UserDefaults.standard'
           sub('JaguarsHub/App/RootView.swift', [('column: NavigationSplitViewColumn = .sidebar', 'column: NavigationSplitViewColumn = .detail')])
           sub('JaguarsHub/Views/ScheduleViews.swift', [
-              ('                JoinBanner()\n', ''), ('                HighlightsSection()\n', ''), ('                HomeStatsSection()\n', ''), ('                CollegeSection()\n', ''),
+              ('                JoinBanner()\n', ''), ('                HighlightsSection()\n', ''), ('                HomeStatsSection()\n', ''),
+              ('                AnnouncementsSection()\n', '                if show("news") { AnnouncementsSection() }\n'), ('                CollegeSection()\n', '                if show("college") { CollegeSection() }\n'),
+              ('                ComingUpSection()\n', '                if show("tickets") { ComingUpSection() }\n'), ('                HeadlinesSection()\n', '                if show("stories") { HeadlinesSection() }\n'),
+              ('    var openOrders: Int {', f'    func show(_ s: String) -> Bool {{ let o = {U}.string(forKey: "testOnly"); return o == nil || o == s }}\n    var openOrders: Int {{'),
               ('        .jagPage("Home")\n', f'        .defaultScrollAnchor({U}.bool(forKey: "testBottom") ? .bottom : {U}.bool(forKey: "testMiddle") ? .center : .top)\n        .jagPage("Home")\n')])
           sub('JaguarsHub/Views/HomeBoards.swift', [
               ('@State private var at: String?', f'@State private var at: String? = {U}.string(forKey: "testAt")'),
@@ -62,6 +65,9 @@ jobs:
                   d["news/a"] = post(1, "Sample story with a picture and a headline that runs long enough to wrap onto a second line", "Tournament", "Made-up story to test the layout of the big card on every size of screen.", "x")
                   d["news/b"] = post(2, "Sample shout-out", "Shout-out", "Made-up story.")
                   d["news/c"] = post(4, "Sample college story", "College", "", "x")
+                  for (k, n, cat, title) in [("m", 2, "Testing (SAT/ACT)", "Sample test registration closes"), ("n", 14, "Financial aid", "Sample aid form opens for next year"), ("o", 30, "College applications", "Sample State University regular decision application deadline"), ("p", 61, "College applications", "Sample College"), ("q", 88, "Testing (SAT/ACT)", "Sample test day"), ("r", 120, "Financial aid", "Sample grant"), ("s", 130, "Financial aid", "Sample grant two")] {
+                      d["reminders/" + k] = ["title": .string(title), "cat": .string(cat), "date": at(n), "created": 0]
+                  }
                   d["reminders/a"] = post(5, "Sample form due", "Jaguars", "")
                   d["news/d"] = post(6, "Sample story four", "Jaguars", "Made-up.", "x")
                   return d
@@ -90,10 +96,10 @@ jobs:
             xcrun simctl spawn "$D" launchctl list | grep -q "$ID" || { echo "::error::app not running for $n"; exit 1; }
             xcrun simctl io "$D" screenshot "/tmp/shots/$N-$n.png"
           }
-          shot top; shot middle -testMiddle YES; shot bottom -testBottom YES
-          shot ticket2 -testMiddle YES -testAt schedule/b; shot ticket3 -testMiddle YES -testAt schedule/c
-          shot news2 -testBottom YES -testAt news/b; shot reminder -testBottom YES -testAt reminders/a
-          shot announce2 -testAt announcements/b; shot coach -demoPreview
+          shot top; shot announce -testOnly news -testBottom YES; shot announce2 -testOnly news -testBottom YES -testAt announcements/b
+          shot ticket -testOnly tickets -testBottom YES; shot ticket2 -testOnly tickets -testBottom YES -testAt schedule/b; shot ticket3 -testOnly tickets -testBottom YES -testAt schedule/c
+          shot story -testOnly stories -testBottom YES; shot story2 -testOnly stories -testBottom YES -testAt news/b; shot reminder -testOnly stories -testBottom YES -testAt reminders/a
+          shot college -testOnly college -testBottom YES; shot dial2 -testOnly college -testAt reminders/o; shot coach -demoPreview -testOnly news -testBottom YES
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'shots-${{ matrix.name }}', path: /tmp/shots, retention-days: 1 }
