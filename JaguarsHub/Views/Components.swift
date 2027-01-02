@@ -166,7 +166,7 @@ struct EditorSheet<Content: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             Text(title.uppercased()).font(.jagDisplay(18)).foregroundStyle(Color.jagInk).neon(.jagPink, radius: 8).padding(.top, 20)
-            Form { Group { content }.jagFormRows() }.formStyle(.grouped).scrollContentBackground(.hidden).font(.jagBody(13.5))
+            Form { content }.formStyle(.grouped).scrollContentBackground(.hidden).font(.jagBody(13.5))
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.jag)

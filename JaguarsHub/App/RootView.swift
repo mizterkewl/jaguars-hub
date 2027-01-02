@@ -23,7 +23,6 @@ struct RootView: View {
         }
         .font(.jagBody(14))
         .foregroundStyle(Color.jagInk)
-        .followsAppearanceSetting()
         .task { await hub.start() }
         .onChange(of: hub.role) { r in
             if !Section.visible(for: r).contains(nav.section ?? .home) { nav.section = Section.visible(for: r).first }
@@ -90,7 +89,6 @@ struct MainView: View {
                     }
                     .padding(.horizontal, 10).padding(.top, 6)
                 }
-                AppearanceSwitch().padding(.horizontal, 10).padding(.top, 8)
                 SidebarFooter()
             }
             .background(Theme.side.opacity(0.96))
@@ -251,23 +249,19 @@ struct SettingsView: View {
     @AppStorage(NewYear.settingKey) private var party = true
     var body: some View {
         Form {
-            Group {
-                LabeledContent("Signed in as", value: hub.email.isEmpty ? "Not signed in" : hub.email)
-                LabeledContent("Role", value: hub.demo ? "Demo coach" : hub.role.isCoach ? "Coach" : "Visitor")
-                if hub.demo { Text("Orders are samples. Your changes stay on this device and are cleared when you sign out.").foregroundStyle(Color.jagMute) }
-                LabeledContent("Data folder") {
-                    #if os(macOS)
-                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([AppPaths.dir]) }
-                    #else
-                    Text(AppPaths.dir.lastPathComponent).foregroundStyle(Color.jagMute)
-                    #endif
-                }
-                AppearancePicker()
-                if !NewYear.isOver() { Toggle("New Year's party", isOn: $party) }
-                Link("Privacy Policy", destination: Legal.privacy)
-                Link("Contact thejaeinc@gmail.com", destination: Legal.contact)
+            LabeledContent("Signed in as", value: hub.email.isEmpty ? "Not signed in" : hub.email)
+            LabeledContent("Role", value: hub.demo ? "Demo coach" : hub.role.isCoach ? "Coach" : "Visitor")
+            if hub.demo { Text("Orders are samples. Your changes stay on this device and are cleared when you sign out.").foregroundStyle(Color.jagMute) }
+            LabeledContent("Data folder") {
+                #if os(macOS)
+                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([AppPaths.dir]) }
+                #else
+                Text(AppPaths.dir.lastPathComponent).foregroundStyle(Color.jagMute)
+                #endif
             }
-            .jagFormRows()
+            if !NewYear.isOver() { Toggle("New Year's party", isOn: $party) }
+            Link("Privacy Policy", destination: Legal.privacy)
+            Link("Contact thejaeinc@gmail.com", destination: Legal.contact)
         }
         .font(.jagBody(13))
         #if os(macOS)
@@ -275,6 +269,5 @@ struct SettingsView: View {
         #else
         .scrollContentBackground(.hidden)
         #endif
-        .background(Theme.sheet.ignoresSafeArea())
     }
 }

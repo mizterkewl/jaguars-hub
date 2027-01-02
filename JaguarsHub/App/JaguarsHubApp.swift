@@ -27,10 +27,6 @@ struct JaguarsHubApp: App {
         .windowToolbarStyle(.unified(showsTitle: false))
         .commands {
             CommandGroup(replacing: .newItem) {}
-            CommandGroup(before: .toolbar) {
-                AppearancePicker()
-                Divider()
-            }
             CommandMenu("Team") {
                 Button("Sync Now") { Task { await hub.sync() } }
                     .keyboardShortcut("r")
@@ -57,6 +53,8 @@ struct JaguarsHubApp: App {
 
 #if os(macOS)
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// Dark in every window, sheets and Settings included, even when the Mac is set to light.
+    func applicationWillFinishLaunching(_ n: Notification) { NSApp.appearance = NSAppearance(named: .darkAqua) }
     func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { true }
 }
 #else
