@@ -111,106 +111,15 @@ struct EventRow: View {
             .frame(width: 42)
             VStack(alignment: .leading, spacing: 2) {
                 HStack {
-                    Text(headline).font(.jagBody(14, weight: .semibold))
+                    Text(e.eventTitle).font(.jagBody(14, weight: .semibold))
                     if !e["team"].str.isEmpty { Tag(text: e["team"].str) }
                 }
-                Text([timeRange, e["location"].str].filter { !$0.isEmpty }.joined(separator: " · "))
+                Text([e.eventTimes, e["location"].str].filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.jagBody(12)).foregroundStyle(Color.jagMute)
                 if !e["notes"].str.isEmpty { Text(e["notes"].str).font(.jagBody(12)).foregroundStyle(Color.jagMute).lineLimit(2) }
             }
             Spacer()
         }
-    }
-    var headline: String {
-        let t = e["type"].str.isEmpty ? "Event" : e["type"].str
-        let opp = e["opp"].str
-        return opp.isEmpty ? t : "\(t) \(e["site"].str == "Away" ? "at" : "vs") \(opp)"
-    }
-    var timeRange: String {
-        [e["start"].str, e["end"].str].filter { !$0.isEmpty }.map(Dates.time).joined(separator: " – ")
-    }
-}
-
-struct ScheduleView: View {
-    @EnvironmentObject var hub: HubStore
-    @EnvironmentObject var nav: Navigator
-    @State private var showPast = false
-    @State private var typeFilter = "All"
-    @State private var editing: Doc?
-    @State private var adding = false
-    @State private var deleting: Doc?
-    static let types = ["Practice", "Game", "Tournament", "Scrimmage", "Team event", Join.eventType]
-    /// Events without another team.
-    static let noOpponent = ["Practice", "Team event", Join.eventType]
-
-    var events: [Doc] {
-        hub.list("schedule").filter { $0.key != "_meta" && !$0["date"].str.isEmpty }
-            .filter { showPast ? $0["date"].str < Dates.today : $0["date"].str >= Dates.today }
-            .filter { typeFilter == "All" || $0["type"].str == typeFilter }
-            .sorted { showPast ? $0["date"].str > $1["date"].str : ($0["date"].str, $0["start"].str) < ($1["date"].str, $1["start"].str) }
-    }
-
-    var body: some View {
-        List {
-            if events.isEmpty {
-                EmptyState(icon: "calendar", title: showPast ? "No past events" : "Nothing coming up",
-                           message: hub.role.isCoach ? "Add practices, games and team events with the + button." : "Practices, games and team events will show here.")
-            }
-            ForEach(groupedByMonth, id: \.0) { month, items in
-                SwiftUI.Section(month) {
-                    ForEach(items) { e in
-                        EventRow(e: e)
-                            .padding(.vertical, 4)
-                            .contextMenu {
-                                if hub.role.isCoach {
-                                Button("Edit…") { editing = e }
-                                if ["Game", "Tournament", "Scrimmage"].contains(e["type"].str) {
-                                    Button("Start Box Score") { startBox(e) }
-                                }
-                                Divider()
-                                Button("Delete", role: .destructive) { deleting = e }
-                                }
-                            }
-                            .onTapGesture(count: 2) { if hub.role.isCoach { editing = e } }
-                    }
-                }
-            }
-        }
-        .jagPage("Schedule")
-        .toolbar {
-            ToolbarItemGroup {
-                Picker("Type", selection: $typeFilter) {
-                    Text("All types").tag("All")
-                    ForEach(Self.types, id: \.self) { Text($0).tag($0) }
-                }
-                Picker("When", selection: $showPast) {
-                    Text("Upcoming").tag(false); Text("Past").tag(true)
-                }.pickerStyle(.segmented)
-                Button { adding = true } label: { Label("Add Event", systemImage: "plus") }
-                    .keyboardShortcut("n").coachOnly()
-            }
-        }
-        .sheet(isPresented: $adding) { EventEditor(doc: nil) }
-        .sheet(item: $editing) { EventEditor(doc: $0) }
-        .confirmDelete("this event", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
-            if let d = deleting { hub.delete(d.path) }
-        }
-    }
-
-    var groupedByMonth: [(String, [Doc])] {
-        var out: [(String, [Doc])] = []
-        for e in events {
-            let m = Dates.day(e["date"].str)?.formatted(.dateTime.month(.wide).year()) ?? "Undated"
-            if let i = out.firstIndex(where: { $0.0 == m }) { out[i].1.append(e) } else { out.append((m, [e])) }
-        }
-        return out
-    }
-
-    func startBox(_ e: Doc) {
-        hub.add("games", ["date": e["date"], "ctx": "Jaguars", "label": e["team"], "opp": .string(e["opp"].str.isEmpty ? "TBA" : e["opp"].str),
-                          "kind": .string(e["type"].str == "Scrimmage" ? "Scrimmage" : "Tournament"),
-                          "site": .string(e["site"].str.isEmpty ? "Home" : e["site"].str), "event": e["title"], "us": 0, "them": 0, "box": [:]])
-        nav.section = .games
     }
 }
 
@@ -219,6 +128,8 @@ struct EventEditor: View {
     let doc: Doc?
     /// The type a new event starts with.
     var type = "Practice"
+    /// The day a new event starts on.
+    var date = Dates.today
     @State private var d: JSON = [:]
     @State private var repeatWeeks = 1
 
@@ -240,7 +151,7 @@ struct EventEditor: View {
             }
         }
         .onAppear {
-            d = doc?.data ?? ["type": .string(type), "date": .string(Dates.today), "start": "18:00", "end": "19:30",
+            d = doc?.data ?? ["type": .string(type), "date": .string(date), "start": "18:00", "end": "19:30",
                               "location": "", "team": "", "opp": "", "site": "Home", "notes": ""]
         }
     }

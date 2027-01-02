@@ -110,10 +110,19 @@ extension View {
                         Text(title.uppercased()).font(.jagDisplay(16)).foregroundStyle(Color.jagInk).neon(.jagPink, radius: 8)
                         if !subtitle.isEmpty && Platform.isMac { Text(subtitle).font(.jagBody(12)).foregroundStyle(Color.jagMute) }
                     }
+                    .padding(.horizontal, Platform.isMac ? 10 : 0)   // the Mac draws a rounded background right around it
                     .fixedSize()
                 }
             }
     }
+
+    /// Keeps a page's cards from showing through behind its title as they scroll under it (from iOS and macOS 26).
+    @ViewBuilder func clearTitleWhenScrolled() -> some View {
+        if #available(iOS 26.0, macOS 26.0, *) { scrollEdgeEffectStyle(.hard, for: .top) } else { self }
+    }
+
+    /// Hides rows while they slide in and out sideways, without cutting off their glow.
+    func clippedWithRoom(_ room: CGFloat = 10) -> some View { padding(room).clipped().padding(-room) }
 
     /// Text field look from the site: dark well, soft border, pink focus.
     func jagField() -> some View {
@@ -129,7 +138,9 @@ extension View {
 struct UnevenTopBar: Shape {
     let radius: CGFloat
     func path(in r: CGRect) -> Path {
-        Path(r.insetBy(dx: radius * 0.6, dy: 0))
+        // Starts where the card's corners end, so the tips don't stick out past the curve.
+        guard r.width > radius * 2 else { return Path() }
+        return Path(roundedRect: r.insetBy(dx: radius, dy: 0), cornerRadius: r.height / 2)
     }
 }
 

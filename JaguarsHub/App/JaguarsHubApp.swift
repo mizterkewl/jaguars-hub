@@ -73,8 +73,11 @@ final class Navigator: ObservableObject {
     @Published var section: Section? = .home
     /// The news post or announcement to show on the News page (its doc path).
     @Published var newsArticle: String?
+    /// The game to show on Games & Box Scores (its doc path).
+    @Published var game: String?
 
     func openNews(_ path: String) { newsArticle = path; section = .news }
+    func openGame(_ path: String) { game = path; section = .games }
 }
 
 enum Section: String, CaseIterable, Identifiable, Hashable {
