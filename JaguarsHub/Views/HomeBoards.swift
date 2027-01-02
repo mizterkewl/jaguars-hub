@@ -17,8 +17,8 @@ struct HomeDeck<Page: View>: View {
             HStack(alignment: .top, spacing: 0) {
                 ForEach(ids, id: \.self) { page($0).containerRelativeFrame(.horizontal) }
             }
-            .fixedSize(horizontal: false, vertical: true)   // every card gets the height of the tallest
             .scrollTargetLayout()
+            .fixedSize(horizontal: false, vertical: true)   // every card gets the height of the tallest
         }
         .scrollTargetBehavior(.paging)
         .scrollPosition(id: $at)
