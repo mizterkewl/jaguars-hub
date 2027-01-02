@@ -136,6 +136,15 @@ extension View {
             }
     }
 
+    /// Keeps a page's cards from showing through behind its title as they scroll under it (iPhone and iPad from iOS 26).
+    @ViewBuilder func clearTitleWhenScrolled() -> some View {
+        #if os(iOS)
+        if #available(iOS 26.0, *) { scrollEdgeEffectStyle(.hard, for: .top) } else { self }
+        #else
+        self
+        #endif
+    }
+
     /// Rows of a grouped form: the card color in the light instead of the system's white. The dark keeps the system's.
     @ViewBuilder func jagFormRows() -> some View {
         #if os(iOS)
