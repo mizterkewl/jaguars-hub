@@ -55,11 +55,11 @@ struct ScheduleView: View {
                     let calendar = EventCalendar(events: shown, day: $day, month: Self.openingMonth(upcoming, past),
                                                  add: { adding = NewEvent(date: $0) }, menu: { menu($0) })
                     if compact {
-                        calendar.id("calendar")
                         controls(upcoming: upcoming.count, past: past.count, teams: teams, team: team)
                         let tab = self.tab ?? items.first?.eventGroup ?? .practices
                         tabs(items, tab)
                         section(tab, items, rows: 3, team: team)
+                        calendar.id("calendar")
                     } else {
                         controls(upcoming: upcoming.count, past: past.count, teams: teams, team: team)
                         HStack(alignment: .top, spacing: 18) {
@@ -306,9 +306,14 @@ struct EventSection<Actions: View>: View {
                     .accessibilityLabel("\(events.count) \(past ? "past" : "upcoming")")
             }
             if events.isEmpty {
-                Text("\(past ? "None yet." : "None scheduled yet.") \(group.what) \(past ? "move here when they're over." : "will show here.")")
-                    .font(.jagBody(13)).foregroundStyle(Color.jagMute).fixedSize(horizontal: false, vertical: true)
-                    .padding(.vertical, 6)
+                VStack(spacing: 8) {
+                    Image(systemName: group.icon).font(.system(size: 26, weight: .bold)).foregroundStyle(group.color.opacity(0.45)).accessibilityHidden(true)
+                    Text(past ? "None yet" : "None scheduled yet").font(.jagBody(14, weight: .bold)).foregroundStyle(Color.jagTitle)
+                    Text("\(group.what) \(past ? "move here when they're over." : "will show here.")")
+                        .font(.jagBody(12.5)).foregroundStyle(Color.jagMute).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 VStack(spacing: 8) {
                     ForEach(on) { e in
@@ -321,6 +326,7 @@ struct EventSection<Actions: View>: View {
                 }
                 .id(page)
                 .transition(.push(from: forward ? .trailing : .leading))
+                .clippedWithRoom()
             }
             if pages > 1 {
                 HStack(spacing: 8) {
@@ -332,7 +338,6 @@ struct EventSection<Actions: View>: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .clipped()
         .jagCard(padding: compact ? 14 : 16, radius: 22, accent: group.color)
     }
 
@@ -365,19 +370,25 @@ struct EventCard: View {
         HStack(spacing: 12) {
             EventDateBadge(date: e["date"].str, color: c, scale: 0.84)
             VStack(alignment: .leading, spacing: 3) {
-                Text(e.eventTitle).font(.jagBody(14.5, weight: .bold)).foregroundStyle(Color.jagTitle)
-                if !e.eventTimes.isEmpty { Text(e.eventTimes).font(.jagBody(12.5)).foregroundStyle(Color.jagInk.opacity(0.85)) }
-                if !e["location"].str.isEmpty { Text(e["location"].str).font(.jagBody(12)).foregroundStyle(Color.jagMute) }
-            }
-            .lineLimit(1).minimumScaleFactor(0.85)
-            Spacer(minLength: 2)
-            VStack(alignment: .trailing, spacing: 6) {
-                if !e["team"].str.isEmpty { Tag(text: e["team"].str, color: RosterCard.accent(e["team"].str)) }
-                if results.count == 1 {
-                    ResultTag(game: results[0])
-                } else if e.eventIsOn() {
-                    Text("NOW").font(.jagKicker(10)).foregroundStyle(Color.jagGreen).neon(.jagGreen, radius: 6)
+                // The team goes in front of the title, which leaves a long opponent's name the whole width.
+                (Text(e["team"].str.isEmpty ? "" : e["team"].str + " ").foregroundColor(RosterCard.accent(e["team"].str))
+                    + Text(e.eventTitle).foregroundColor(.jagTitle))
+                    .font(.jagBody(14.5, weight: .bold)).lineLimit(2).multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !e.eventTimes.isEmpty {
+                    Text(e.eventTimes).font(.jagBody(12.5)).foregroundStyle(Color.jagInk.opacity(0.85)).lineLimit(1).minimumScaleFactor(0.85)
                 }
+                // Just the name of the place. The whole address is on the event's page.
+                if let place = e["location"].str.split(separator: ",").first {
+                    Text(place.trimmingCharacters(in: .whitespaces)).font(.jagBody(12)).foregroundStyle(Color.jagMute).lineLimit(1)
+                }
+            }
+            .padding(.vertical, 8)
+            Spacer(minLength: 2)
+            if results.count == 1 {
+                ResultTag(game: results[0])
+            } else if e.eventIsOn() {
+                Text("NOW").font(.jagKicker(10)).foregroundStyle(Color.jagGreen).neon(.jagGreen, radius: 6)
             }
             Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(hover ? c : Color.jagMute)
                 .offset(x: hover ? 3 : 0)
@@ -478,8 +489,10 @@ struct EventCalendar<Actions: View>: View {
     @Environment(\.isCompact) private var compact
     let events: [Doc]
     @Binding var day: String?
-    /// The first of the month on show.
-    @State var month: Date
+    /// The month to open on. It follows the schedule, which can still be loading when the page opens.
+    let opening: Date
+    /// The month the reader went to, if any.
+    @State private var turned: Date?
     let add: (String) -> Void
     let menu: (Doc) -> Actions
     @State private var forward = true
@@ -487,10 +500,13 @@ struct EventCalendar<Actions: View>: View {
     init(events: [Doc], day: Binding<String?>, month: Date, add: @escaping (String) -> Void, @ViewBuilder menu: @escaping (Doc) -> Actions) {
         self.events = events
         _day = day
-        _month = State(initialValue: month)
+        opening = month
         self.add = add
         self.menu = menu
     }
+
+    /// The first of the month on show.
+    private var month: Date { turned ?? opening }
 
     private var cal: Calendar {
         var c = Calendar(identifier: .gregorian)
@@ -521,7 +537,7 @@ struct EventCalendar<Actions: View>: View {
                 .id(month)
                 .transition(.push(from: forward ? .trailing : .leading))
             }
-            .clipped()
+            .clippedWithRoom()
             .contentShape(Rectangle())
             .simultaneousGesture(DragGesture(minimumDistance: 40).onEnded { g in
                 guard abs(g.translation.width) > 2 * abs(g.translation.height) else { return }
@@ -544,7 +560,7 @@ struct EventCalendar<Actions: View>: View {
         .jagCard(padding: compact ? 14 : 16, radius: 22)
     }
 
-    private var cellHeight: CGFloat { compact ? 44 : 40 }
+    private let cellHeight: CGFloat = 44
 
     // MARK: Header
 
@@ -581,7 +597,7 @@ struct EventCalendar<Actions: View>: View {
         let m = ScheduleView.firstOfMonth(date)
         guard m != month else { return }
         forward = m > month
-        withAnimation(.snappy) { month = m; day = nil }
+        withAnimation(.snappy) { turned = m; day = nil }
     }
 
     // MARK: Days
@@ -605,7 +621,7 @@ struct EventCalendar<Actions: View>: View {
         let c = on.first?.eventColor ?? .jagPink
         let over = key < Dates.today
         let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
-        return Button { withAnimation(.snappy) { day = picked ? nil : key } } label: {
+        return Button { withAnimation(.snappy) { day = picked ? nil : key; turned = month } } label: {
             VStack(spacing: 3) {
                 Text("\(cal.component(.day, from: d))").font(.jagBody(14, weight: on.isEmpty ? .regular : .bold))
                     .foregroundStyle(picked ? onEventColor : on.isEmpty ? Color.jagMute : Color.jagTitle)
