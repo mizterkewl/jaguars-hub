@@ -46,10 +46,9 @@ struct MainView: View {
         return out
     }
 
-    /// The website tile stays in view under the menu, and is bigger in a tall window. In a short one (a phone on its
-    /// side, a small Mac window) it follows the last menu item instead, so it doesn't crowd the menu out.
+    /// The height the menu can show without scrolling. The website tile sits at the bottom of it, and is bigger where
+    /// there's room. Where there isn't, the tile scrolls below the last menu item, so it never hides one.
     @State private var menuHeight: CGFloat = 0
-    private var shortMenu: Bool { menuHeight > 0 && menuHeight < 580 }
 
     #if os(iOS)
     /// On iPhone the split view collapses to one column; picking a section shows it.
@@ -92,15 +91,16 @@ struct MainView: View {
                             ForEach(g.1) { row($0) }
                         }
                         WhenParty { MenuBalloons() }
-                        if shortMenu { WebsiteMenuTile().padding(.top, 14) }
+                        Spacer(minLength: 8)
+                        WebsiteMenuTile(tall: menuHeight >= 760)
                     }
                     .padding(.horizontal, 10).padding(.top, 6)
+                    .frame(minHeight: menuHeight, alignment: .top)
                 }
-                if !shortMenu { WebsiteMenuTile(tall: menuHeight >= 850).padding(.horizontal, 10).padding(.top, 8) }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { menuHeight = $0 }
                 AppearanceSwitch().padding(.horizontal, 10).padding(.top, 8)
                 SidebarFooter()
             }
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { menuHeight = $0 }
             .background(Theme.side.opacity(0.96))
             .navigationSplitViewColumnWidth(min: 210, ideal: 230)
             #if os(iOS)
