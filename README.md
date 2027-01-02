@@ -7,6 +7,8 @@ Native app (SwiftUI) for Mac, iPhone and iPad, for Jaguars Academy Elite Inc. On
 
 Checking off a reminder is personal: the check is saved on that device only and nobody else sees it.
 
+The side menu has a button to the program's website, jaguarshq.com. It opens in the browser, because the site takes donations and Apple wants those kept out of apps. It's in `JaguarsHub/Views/WebsitePromo.swift`.
+
 Join & Tryouts links to the official registration form on Cognito Forms, which opens in the browser, so the app never handles those details. Tryout dates are Schedule events with the type "Tryout".
 
 The app is dark only, whatever the device is set to. Its colours are in `JaguarsHub/App/Theme.swift`.

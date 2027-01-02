@@ -45,6 +45,10 @@ struct MainView: View {
         return out
     }
 
+    /// The height the menu can show without scrolling. The website tile sits at the bottom of it, and is bigger where
+    /// there's room. Where there isn't, the tile scrolls below the last menu item, so it never hides one.
+    @State private var menuHeight: CGFloat = 0
+
     #if os(iOS)
     /// On iPhone the split view collapses to one column; picking a section shows it.
     @State private var column: NavigationSplitViewColumn = .sidebar
@@ -86,9 +90,13 @@ struct MainView: View {
                             ForEach(g.1) { row($0) }
                         }
                         WhenParty { MenuBalloons() }
+                        Spacer(minLength: 8)
+                        WebsiteMenuTile(tall: menuHeight >= 760)
                     }
                     .padding(.horizontal, 10).padding(.top, 6)
+                    .frame(minHeight: menuHeight, alignment: .top)
                 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { menuHeight = $0 }
                 SidebarFooter()
             }
             .background(Theme.side.opacity(0.96))
