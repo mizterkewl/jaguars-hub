@@ -6,29 +6,28 @@ struct EventRef: Hashable { let path: String }
 /// Readable on top of an event's own bright color.
 private let onEventColor = Color(hex: 0x07080C)
 
-/// Schedule: a countdown to the next event, a month to tap through, and a card for every event that opens its page.
+/// Schedule: a countdown to the next event, a month to tap through, and a section each for games, practices and other
+/// events. A section shows a few events at a time and turns pages in place, so the page stays short in a busy season.
 struct ScheduleView: View {
     @EnvironmentObject var hub: HubStore
     @EnvironmentObject var nav: Navigator
     @Environment(\.isCompact) private var compact
     @State private var showPast = false
-    @State private var type = "All"
     @State private var team = "All"
+    /// The section on show on a phone. Until one is tapped, it is the next event's.
+    @State private var tab: EventGroup?
     /// The day tapped on the calendar, "yyyy-MM-dd".
     @State private var day: String?
     @State private var adding: NewEvent?
     @State private var editing: Doc?
     @State private var deleting: Doc?
     @State private var width: CGFloat = 0
-    @Namespace private var pill
 
     static let types = ["Practice", "Game", "Tournament", "Scrimmage", "Team event", Join.eventType]
     /// Events without another team.
     static let noOpponent = ["Practice", "Team event", Join.eventType]
-    /// Events that can have a box score.
-    static let scored = ["Game", "Tournament", "Scrimmage"]
 
-    struct NewEvent: Identifiable { let id = UUID(); let date: String }
+    struct NewEvent: Identifiable { let id = UUID(); var type = "Practice"; var date = Dates.today }
 
     /// Every event with a date, soonest first.
     static func events(_ hub: HubStore) -> [Doc] {
@@ -38,35 +37,41 @@ struct ScheduleView: View {
 
     var body: some View {
         let all = Self.events(hub)
-        let types = Self.types.filter { t in all.contains { $0.eventType == t } }
         let teams = hub.teams(of: hub.players).filter { t in all.contains { HubStore.teamKey($0["team"].str) == HubStore.teamKey(t) } }
-        // A filter whose last event was deleted has no button any more, so it doesn't count.
-        let type = types.contains(self.type) ? self.type : "All", team = teams.contains(self.team) ? self.team : "All"
-        let shown = all.filter { type == "All" || $0.eventType == type }
-            .filter { team == "All" || HubStore.teamKey($0["team"].str) == HubStore.teamKey(team) }
+        // A team whose last event was deleted has no button any more, so it doesn't count.
+        let team = teams.contains(self.team) ? self.team : "All"
+        let shown = all.filter { team == "All" || HubStore.teamKey($0["team"].str) == HubStore.teamKey(team) }
         let upcoming = shown.filter { !$0.eventIsOver() }, past = Array(shown.filter { $0.eventIsOver() }.reversed())
+        let items = showPast ? past : upcoming
 
         ScrollViewReader { scroll in
             ScrollView {
-                VStack(alignment: .leading, spacing: compact ? 16 : 20) {
+                VStack(alignment: .leading, spacing: compact ? 14 : 18) {
                     if let next = all.first(where: { !$0.eventIsOver() }) {
                         NavigationLink(value: EventRef(path: next.path)) { NextEventCard(e: next) }
                             .buttonStyle(RosterCardPress())
                             .contextMenu { menu(next) }
                     }
-                    if all.isEmpty {
-                        EmptyState(icon: "calendar", title: "Nothing scheduled",
-                                   message: hub.role.isCoach ? "Add practices, games and team events with the + button." : "Practices, games and team events will show here.")
-                            .frame(height: 360)
+                    let calendar = EventCalendar(events: shown, day: $day, month: Self.openingMonth(upcoming, past),
+                                                 add: { adding = NewEvent(date: $0) }, menu: { menu($0) })
+                    if compact {
+                        calendar.id("calendar")
+                        controls(upcoming: upcoming.count, past: past.count, teams: teams, team: team)
+                        let tab = self.tab ?? items.first?.eventGroup ?? .practices
+                        tabs(items, tab)
+                        section(tab, items, rows: 3, team: team)
                     } else {
-                        if types.count > 1 || teams.count > 1 { filters(all, types: types, teams: teams, type: type, team: team) }
-                        AdaptiveStack(spacing: compact ? 16 : 20) {
-                            EventCalendar(events: shown, day: $day, month: Self.openingMonth(upcoming, past),
-                                          add: { adding = NewEvent(date: $0) }, menu: { menu($0) })
-                                .frame(width: compact ? nil : width < 800 ? 272 : 330)   // leaves the cards room in a small window
-                                .id("calendar")
-                            list(upcoming: upcoming, past: past)
+                        controls(upcoming: upcoming.count, past: past.count, teams: teams, team: team)
+                        HStack(alignment: .top, spacing: 18) {
+                            calendar.frame(width: width < 800 ? 290 : 340)   // leaves the cards room in a small window
+                            section(.practices, items, rows: 4, team: team)
                         }
+                        .fixedSize(horizontal: false, vertical: true)
+                        HStack(alignment: .top, spacing: 18) {
+                            section(.games, items, rows: 3, team: team)
+                            section(.other, items, rows: 3, team: team)
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .pagePadding()
@@ -85,10 +90,98 @@ struct ScheduleView: View {
             Button { adding = NewEvent(date: day ?? Dates.today) } label: { Label("Add Event", systemImage: "plus") }
                 .keyboardShortcut("n").coachOnly()
         }
-        .sheet(item: $adding) { EventEditor(doc: nil, date: $0.date) }
+        .sheet(item: $adding) { EventEditor(doc: nil, type: $0.type, date: $0.date) }
         .sheet(item: $editing) { EventEditor(doc: $0) }
         .confirmDelete("this event", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
             if let d = deleting { hub.delete(d.path) }
+        }
+    }
+
+    func section(_ g: EventGroup, _ items: [Doc], rows: Int, team: String) -> some View {
+        EventSection(group: g, events: items.filter { $0.eventGroup == g }, rows: rows, past: showPast,
+                     add: { adding = NewEvent(type: g.newType) }, menu: { menu($0) })
+            .id("\(g.id) \(showPast) \(team)")   // a new list starts on its first page
+            .transition(.opacity)
+    }
+
+    // MARK: Controls
+
+    /// Upcoming or Past for every section, and the teams once more than one has events.
+    func controls(upcoming: Int, past: Int, teams: [String], team: String) -> some View {
+        AdaptiveStack(spacing: 12, rowAlignment: .center) {
+            HStack(spacing: 4) {
+                pill("Upcoming", upcoming, on: !showPast) { showPast = false }
+                pill("Past", past, on: showPast) { showPast = true }
+            }
+            .padding(4)
+            .background(Theme.wash(0.06), in: Capsule())
+            .overlay(Capsule().stroke(Theme.line))
+            .frame(maxWidth: compact ? .infinity : 340)
+            if teams.count > 1 {
+                FlowRow(spacing: 8) {
+                    ForEach(["All"] + teams, id: \.self) { t in chip(t == "All" ? "All teams" : t, on: team == t) { self.team = t } }
+                }
+            }
+        }
+    }
+
+    func pill(_ title: String, _ count: Int, on: Bool, action: @escaping () -> Void) -> some View {
+        Button { withAnimation(.snappy) { action() } } label: {
+            HStack(spacing: 7) {
+                Text(title).font(.jagBody(13.5, weight: .semibold))
+                Text("\(count)").font(.jagBody(11.5, weight: .bold)).opacity(0.8)
+            }
+            .foregroundStyle(on ? Color.white : Color.jagInk)
+            .frame(maxWidth: .infinity, minHeight: Platform.isMac ? 30 : 36)
+            .background {
+                if on {
+                    Capsule().fill(LinearGradient(colors: [Color(hex: 0xC9146C), Color(hex: 0x8A1C9C)], startPoint: .leading, endPoint: .trailing))
+                        .glow(color: Color.jagPink.opacity(0.5), radius: 8)
+                }
+            }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    func chip(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
+        Button { withAnimation(.snappy) { action() } } label: {
+            Label(title, systemImage: "flag.fill").font(.jagBody(12.5, weight: .semibold))
+                .padding(.horizontal, 12).padding(.vertical, 7)
+                .foregroundStyle(on ? onEventColor : Color.jagBlue)
+                .background(on ? Color.jagBlue : Color.jagBlue.opacity(0.08), in: Capsule())
+                .overlay(Capsule().stroke(on ? Color.clear : Color.jagBlue.opacity(0.4)))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    /// On a phone the three sections share one spot, picked here.
+    func tabs(_ items: [Doc], _ current: EventGroup) -> some View {
+        HStack(spacing: 8) {
+            ForEach(EventGroup.allCases) { g in
+                let on = g == current, n = items.filter { $0.eventGroup == g }.count
+                Button { withAnimation(.snappy) { tab = g } } label: {
+                    VStack(spacing: 5) {
+                        HStack(spacing: 6) {
+                            Image(systemName: g.icon).font(.system(size: 15, weight: .bold))
+                            Text("\(n)").font(.jagNumber(19))
+                        }
+                        Text(g.title).font(.jagBody(12, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                    }
+                    .foregroundStyle(on ? onEventColor : g.color)
+                    .frame(maxWidth: .infinity).padding(.vertical, 9).padding(.horizontal, 4)
+                    .background(on ? g.color : g.color.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(g.color.opacity(on ? 0 : 0.4)))
+                    .glow(color: on ? g.color.opacity(0.5) : .clear, radius: 8)
+                    .contentShape(RoundedRectangle(cornerRadius: 14))
+                }
+                .buttonStyle(RosterCardPress())
+                .accessibilityLabel("\(g.title), \(n)")
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
         }
     }
 
@@ -101,123 +194,11 @@ struct ScheduleView: View {
         firstOfMonth((upcoming.first ?? past.first).flatMap { Dates.day($0["date"].str) } ?? Date())
     }
 
-    // MARK: Filters
-
-    func filters(_ all: [Doc], types: [String], teams: [String], type: String, team: String) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if types.count > 1 {
-                FlowRow(spacing: 8) {
-                    chip("All", "calendar", .jagInk, all.count, on: type == "All") { self.type = "All" }
-                    ForEach(types, id: \.self) { t in
-                        let of = all.filter { $0.eventType == t }
-                        chip(t, of[0].eventIcon, of[0].eventColor, of.count, on: type == t) { self.type = t }
-                    }
-                }
-            }
-            if teams.count > 1 {
-                FlowRow(spacing: 8) {
-                    ForEach(["All"] + teams, id: \.self) { t in
-                        chip(t == "All" ? "All teams" : t, "flag.fill", .jagBlue, nil, on: team == t) { self.team = t }
-                    }
-                }
-            }
-        }
-    }
-
-    func chip(_ title: String, _ icon: String, _ c: Color, _ count: Int?, on: Bool, action: @escaping () -> Void) -> some View {
-        Button { withAnimation(.snappy) { action() } } label: {
-            HStack(spacing: 6) {
-                Image(systemName: icon).font(.system(size: 11, weight: .bold))
-                Text(title).font(.jagBody(12.5, weight: .semibold))
-                if let count { Text("\(count)").font(.jagBody(11, weight: .bold)).opacity(0.75) }
-            }
-            .padding(.horizontal, 12).padding(.vertical, 7)
-            .foregroundStyle(on ? onEventColor : c)
-            .background(on ? c : c.opacity(0.08), in: Capsule())
-            .overlay(Capsule().stroke(on ? Color.clear : c.opacity(0.4)))
-            .glow(color: on && c != .jagInk ? c.opacity(0.5) : .clear, radius: 8)
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-
-    // MARK: List
-
-    func list(upcoming: [Doc], past: [Doc]) -> some View {
-        let items = showPast ? past : upcoming
-        return VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 4) {
-                tab("Upcoming", upcoming.count, past: false)
-                tab("Past", past.count, past: true)
-            }
-            .padding(4)
-            .background(Theme.wash(0.06), in: Capsule())
-            .overlay(Capsule().stroke(Theme.line))
-            if items.isEmpty {
-                EmptyState(icon: showPast ? "clock.arrow.circlepath" : "calendar", title: showPast ? "No past events" : "Nothing coming up",
-                           message: showPast ? "Events move here when they're over." : "New practices, games and events will show here.")
-                    .frame(height: 220)
-            }
-            ForEach(Self.months(items), id: \.0) { month, events in
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 10) {
-                        Kicker(text: month, color: .jagPink).fixedSize()
-                        Rectangle().fill(Color.jagPink.opacity(0.25)).frame(height: 1)
-                        Text("\(events.count) event\(events.count == 1 ? "" : "s")")
-                            .font(.jagBody(12, weight: .semibold)).foregroundStyle(Color.jagMute).fixedSize()
-                    }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityAddTraits(.isHeader)
-                    ForEach(events) { e in
-                        NavigationLink(value: EventRef(path: e.path)) { EventCard(e: e) }
-                            .buttonStyle(RosterCardPress())
-                            .contextMenu { menu(e) }
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: items.map(\.path))
-    }
-
-    func tab(_ title: String, _ count: Int, past: Bool) -> some View {
-        let on = showPast == past
-        return Button { withAnimation(.snappy) { showPast = past } } label: {
-            HStack(spacing: 7) {
-                Text(title).font(.jagBody(13.5, weight: .semibold))
-                Text("\(count)").font(.jagBody(11.5, weight: .bold)).opacity(0.8)
-            }
-            .foregroundStyle(on ? Color.white : Color.jagInk)
-            .frame(maxWidth: .infinity, minHeight: Platform.isMac ? 30 : 38)
-            .background {
-                if on {
-                    Capsule().fill(LinearGradient(colors: [Color(hex: 0xC9146C), Color(hex: 0x8A1C9C)], startPoint: .leading, endPoint: .trailing))
-                        .glow(color: Color.jagPink.opacity(0.5), radius: 8)
-                        .matchedGeometryEffect(id: "tab", in: pill)
-                }
-            }
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-
-    /// Events under their "FEBRUARY 2027"-style month headings, in the order they come.
-    static func months(_ items: [Doc]) -> [(String, [Doc])] {
-        var out: [(String, [Doc])] = []
-        for e in items {
-            let m = Dates.day(e["date"].str)?.formatted(.dateTime.month(.wide).year()) ?? ""
-            if out.last?.0 == m { out[out.count - 1].1.append(e) } else { out.append((m, [e])) }
-        }
-        return out
-    }
-
     /// The coach's shortcuts on an event.
     @ViewBuilder func menu(_ e: Doc) -> some View {
         if hub.role.isCoach {
             Button("Edit…") { editing = e }
-            if Self.scored.contains(e.eventType) { Button("Start Box Score") { Self.startBox(e, hub, nav) } }
+            if e.eventGroup == .games { Button("Start Box Score") { Self.startBox(e, hub, nav) } }
             Divider()
             Button("Delete", role: .destructive) { deleting = e }
         }
@@ -233,7 +214,7 @@ struct ScheduleView: View {
 
 /// Finished box scores that belong to an event: same day, same team, and the same opponent when the event names one.
 @MainActor func eventResults(_ e: Doc, _ hub: HubStore) -> [Doc] {
-    guard ScheduleView.scored.contains(e.eventType) else { return [] }
+    guard e.eventGroup == .games else { return [] }
     let team = HubStore.teamKey(e["team"].str), opp = e["opp"].str.trimmingCharacters(in: .whitespaces)
     return hub.list("games").filter { g in
         let label = HubStore.teamKey(g["label"].str)
@@ -293,48 +274,118 @@ private struct EventFacts: View {
     }
 }
 
-struct EventCard: View {
-    @EnvironmentObject var hub: HubStore
+/// One section of the schedule: its name, how many events it has, and a few of them at a time.
+struct EventSection<Actions: View>: View {
     @Environment(\.isCompact) private var compact
-    let e: Doc
-    @State private var hover = false
+    let group: EventGroup
+    let events: [Doc]
+    /// How many events fit on one page of the section.
+    let rows: Int
+    let past: Bool
+    let add: () -> Void
+    @ViewBuilder let menu: (Doc) -> Actions
+    @State private var page = 0
+    @State private var forward = true
 
     var body: some View {
-        let over = e.eventIsOver(), on = e.eventIsOn()
+        let pages = max(1, (events.count + rows - 1) / rows)
+        let page = min(page, pages - 1)   // the last page can go away when an event is deleted
+        let first = page * rows
+        let on = Array(events.dropFirst(first).prefix(rows))
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 9) {
+                Image(systemName: group.icon).font(.system(size: 16, weight: .bold)).foregroundStyle(group.color).neon(group.color, radius: 7)
+                Text(group.title.uppercased()).font(.jagDisplay(compact ? 16 : 17)).foregroundStyle(Color.jagTitle)
+                    .lineLimit(1).minimumScaleFactor(0.6).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 4)
+                Button(action: add) { Label("Add", systemImage: "plus") }
+                    .buttonStyle(.jag(group.color, prominent: false, compact: true)).fixedSize()
+                    .accessibilityLabel("Add to \(group.title)").coachOnly()
+                Text("\(events.count)").font(.jagNumber(20)).foregroundStyle(group.color)
+                    .accessibilityLabel("\(events.count) \(past ? "past" : "upcoming")")
+            }
+            if events.isEmpty {
+                Text("\(past ? "None yet." : "None scheduled yet.") \(group.what) \(past ? "move here when they're over." : "will show here.")")
+                    .font(.jagBody(13)).foregroundStyle(Color.jagMute).fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, 6)
+            } else {
+                VStack(spacing: 8) {
+                    ForEach(on) { e in
+                        NavigationLink(value: EventRef(path: e.path)) { EventCard(e: e) }
+                            .buttonStyle(RosterCardPress())
+                            .contextMenu { menu(e) }
+                    }
+                    // A short last page keeps the height of a full one, so the arrows don't move.
+                    if pages > 1 { ForEach(on.count..<rows, id: \.self) { _ in Color.clear.frame(height: EventCard.height) } }
+                }
+                .id(page)
+                .transition(.push(from: forward ? .trailing : .leading))
+            }
+            if pages > 1 {
+                HStack(spacing: 8) {
+                    Text("\(first + 1)–\(first + on.count) of \(events.count)").font(.jagBody(12, weight: .semibold)).foregroundStyle(Color.jagMute)
+                    Spacer(minLength: 4)
+                    arrow("chevron.left", "Earlier \(group.title.lowercased())", to: page - 1, in: pages)
+                    arrow("chevron.right", "More \(group.title.lowercased())", to: page + 1, in: pages)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .clipped()
+        .jagCard(padding: compact ? 14 : 16, radius: 22, accent: group.color)
+    }
+
+    private func arrow(_ icon: String, _ label: String, to target: Int, in pages: Int) -> some View {
+        let works = (0..<pages).contains(target)
+        return Button {
+            forward = target > page
+            withAnimation(.snappy) { page = target }
+        } label: {
+            Image(systemName: icon).font(.system(size: 13, weight: .bold)).foregroundStyle(works ? group.color : Color.jagMute)
+                .frame(width: compact ? 44 : 34, height: compact ? 36 : 28)
+                .background(works ? group.color.opacity(0.14) : Theme.wash(0.04), in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(RosterCardPress()).disabled(!works).opacity(works ? 1 : 0.5)
+        .help(label).accessibilityLabel(label)
+    }
+}
+
+/// One event in a section: the date, what it is, and when and where.
+struct EventCard: View {
+    @EnvironmentObject var hub: HubStore
+    let e: Doc
+    @State private var hover = false
+    static let height: CGFloat = 74
+
+    var body: some View {
         let c = e.eventColor
         let results = eventResults(e, hub)
-        HStack(spacing: compact ? 12 : 16) {
-            EventDateBadge(date: e["date"].str, color: c)
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(alignment: .firstTextBaseline, spacing: 7) {
-                    Image(systemName: e.eventIcon).font(.system(size: 13, weight: .bold)).foregroundStyle(c)
-                    Text(e.eventTitle).font(.jagBody(15.5, weight: .bold)).foregroundStyle(Color.jagTitle)
-                        .lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
-                }
-                EventFacts(e: e)
+        HStack(spacing: 12) {
+            EventDateBadge(date: e["date"].str, color: c, scale: 0.84)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(e.eventTitle).font(.jagBody(14.5, weight: .bold)).foregroundStyle(Color.jagTitle)
+                if !e.eventTimes.isEmpty { Text(e.eventTimes).font(.jagBody(12.5)).foregroundStyle(Color.jagInk.opacity(0.85)) }
+                if !e["location"].str.isEmpty { Text(e["location"].str).font(.jagBody(12)).foregroundStyle(Color.jagMute) }
             }
-            Spacer(minLength: 4)
-            VStack(alignment: .trailing, spacing: 7) {
+            .lineLimit(1).minimumScaleFactor(0.85)
+            Spacer(minLength: 2)
+            VStack(alignment: .trailing, spacing: 6) {
                 if !e["team"].str.isEmpty { Tag(text: e["team"].str, color: RosterCard.accent(e["team"].str)) }
                 if results.count == 1 {
                     ResultTag(game: results[0])
-                } else if on {
+                } else if e.eventIsOn() {
                     Text("NOW").font(.jagKicker(10)).foregroundStyle(Color.jagGreen).neon(.jagGreen, radius: 6)
-                } else if !over {
-                    Text(e.eventCountdown).font(.jagBody(11.5, weight: .semibold)).foregroundStyle(Color.jagMute).fixedSize()
                 }
             }
             Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(hover ? c : Color.jagMute)
                 .offset(x: hover ? 3 : 0)
         }
-        .padding(compact ? 12 : 14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(c.opacity(hover ? 0.10 : 0), in: RoundedRectangle(cornerRadius: 18))
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(hover ? c : Theme.line, lineWidth: hover ? 1.5 : 1))
-        .glow(color: hover ? c.opacity(0.35) : .clear, radius: 14, y: 4)
-        .offset(y: hover ? -2 : 0)
-        .contentShape(RoundedRectangle(cornerRadius: 18))
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, minHeight: Self.height, alignment: .leading)
+        .background(hover ? c.opacity(0.12) : Theme.wash(0.04), in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(hover ? c : Theme.line, lineWidth: hover ? 1.5 : 1))
+        .contentShape(RoundedRectangle(cornerRadius: 16))
         .onHover { h in withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) { hover = h } }
         .accessibilityElement(children: .combine)
         .accessibilityHint("Opens the event")
@@ -367,16 +418,12 @@ struct NextEventCard: View {
                     }
                     Spacer(minLength: 0)
                     if !compact { countdown(t.date, c, on: on) }
+                    Image(systemName: "chevron.right").font(.system(size: 14, weight: .bold)).foregroundStyle(c).offset(x: hover ? 4 : 0)
                 }
                 if compact { countdown(t.date, c, on: on) }
-                HStack(spacing: 6) {
-                    Text("See details").font(.jagBody(12.5, weight: .semibold))
-                    Image(systemName: "arrow.right").font(.caption.bold()).offset(x: hover ? 4 : 0)
-                }
-                .foregroundStyle(c)
             }
         }
-        .padding(compact ? 16 : 24)
+        .padding(compact ? 16 : 20)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(alignment: .bottomTrailing) {
             Image(systemName: e.eventIcon).font(.system(size: compact ? 120 : 170, weight: .bold)).foregroundStyle(c.opacity(0.06))
@@ -479,10 +526,20 @@ struct EventCalendar<Actions: View>: View {
                 guard abs(g.translation.width) > 2 * abs(g.translation.height) else { return }
                 move(g.translation.width < 0 ? 1 : -1)
             })
+            HStack(spacing: 14) {
+                ForEach(EventGroup.allCases) { g in
+                    HStack(spacing: 5) {
+                        Circle().fill(g.color).frame(width: 7, height: 7)
+                        Text(g == .other ? "Other" : g.title).font(.jagBody(12)).foregroundStyle(Color.jagMute)
+                    }
+                }
+            }
+            .accessibilityHidden(true)
             if let day { opened(day, byDay[day] ?? []) } else {
                 Text("\(Platform.isMac ? "Click" : "Tap") a day to see what's on").font(.jagBody(12)).foregroundStyle(Color.jagMute)
             }
         }
+        .frame(maxHeight: .infinity, alignment: .topLeading)
         .jagCard(padding: compact ? 14 : 16, radius: 22)
     }
 
@@ -680,7 +737,7 @@ struct EventPage: View {
                     Link(destination: map) { EventAction(title: "Find on Map", icon: "map") }.buttonStyle(.jag)
                 }
                 ShareLink(item: e.eventShareText) { EventAction(title: "Share", icon: "square.and.arrow.up") }.buttonStyle(.jag)
-                if ScheduleView.scored.contains(e.eventType) {
+                if e.eventGroup == .games {
                     Button { ScheduleView.startBox(e, hub, nav) } label: { EventAction(title: "Start Box Score", icon: "sportscourt") }
                         .buttonStyle(.jag).coachOnly()
                 }

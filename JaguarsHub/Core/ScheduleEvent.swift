@@ -4,6 +4,58 @@ import EventKit
 import EventKitUI
 #endif
 
+/// The sections of the Schedule page. Each has one color, used on its cards and on the calendar.
+enum EventGroup: String, CaseIterable, Identifiable {
+    case games, practices, other
+    var id: String { rawValue }
+
+    init(type: String) {
+        switch type {
+        case "Game", "Tournament", "Scrimmage": self = .games
+        case "Practice": self = .practices
+        default: self = .other
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .games: "Games"
+        case .practices: "Practices"
+        case .other: "Other Events"
+        }
+    }
+    var icon: String {
+        switch self {
+        case .games: "basketball.fill"
+        case .practices: "figure.basketball"
+        case .other: "star.fill"
+        }
+    }
+    var color: Color {
+        switch self {
+        case .games: .jagPink
+        case .practices: .jagCyan
+        case .other: .jagGold
+        }
+    }
+    /// The type the coach's "add" button in this section starts with.
+    var newType: String {
+        switch self {
+        case .games: "Game"
+        case .practices: "Practice"
+        case .other: "Team event"
+        }
+    }
+    /// What belongs here, for an empty section.
+    var what: String {
+        switch self {
+        case .games: "Games, tournaments and scrimmages"
+        case .practices: "Practices"
+        case .other: "Team events and tryouts"
+        }
+    }
+}
+
 /// Reading a `schedule` record: { type, date "yyyy-MM-dd", start and end "HH:mm", location, team, opp, site, notes }.
 extension Doc {
     var eventType: String { self["type"].str.isEmpty ? "Event" : self["type"].str }
@@ -68,16 +120,8 @@ extension Doc {
 
     // MARK: Look
 
-    var eventColor: Color {
-        switch eventType {
-        case "Practice": .jagCyan
-        case "Game": .jagPink
-        case "Tournament": .jagGold
-        case "Scrimmage": .jagBlue
-        case Join.eventType: .jagGreen
-        default: .jagPurple
-        }
-    }
+    var eventGroup: EventGroup { EventGroup(type: eventType) }
+    var eventColor: Color { eventGroup.color }
     var eventIcon: String {
         switch eventType {
         case "Practice": "figure.basketball"

@@ -1,4 +1,4 @@
-# TEMPORARY (run 4): pictures of the Schedule page on simulators, and a Mac test copy. Removed before merging.
+# TEMPORARY (run 5): pictures of the Schedule page on simulators, and a Mac test copy. Removed before merging.
 name: Schedule page pictures
 on:
   push:
@@ -42,6 +42,8 @@ jobs:
           s = open(p).read()
           s = s.replace('@State private var showPast = false', f'@State private var showPast = {U}.bool(forKey: "testPast")')
           s = s.replace('@State private var day: String?', f'@State private var day: String? = {U}.string(forKey: "testDay")')
+          assert '@State private var tab: EventGroup?' in s
+          s = s.replace('@State private var tab: EventGroup?', f'@State private var tab: EventGroup? = EventGroup(rawValue: {U}.string(forKey: "testTab") ?? "")')
           s = s.replace('ScrollView {', f'ScrollView {{', 1).replace('            .onChange(of: day) { d in', f'            .defaultScrollAnchor({U}.bool(forKey: "testBottom") ? .bottom : .top)\n            .onChange(of: day) {{ d in')
           open(p, 'w').write(s)
           # Made-up events, to try layouts the real schedule doesn't have yet. Only ever in these pictures.
@@ -88,7 +90,8 @@ jobs:
           shot realevent dark -testEvent 1
           shot bottom dark -testBottom YES
           shot sample dark -testSample YES; shot samplebottom dark -testSample YES -testBottom YES
-          shot samplepast dark -testSample YES -testPast YES -testBottom YES
+          shot samplegames dark -testSample YES -testBottom YES -testTab games; shot sampleother dark -testSample YES -testBottom YES -testTab other
+          shot samplepast dark -testSample YES -testPast YES -testBottom YES -testTab games
           shot sampleevent dark -testSample YES -testEvent 3
           shot calendar dark -testEvent 1 -testCalendar YES
       - uses: actions/upload-artifact@v4
