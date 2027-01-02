@@ -1,4 +1,4 @@
-# TEMPORARY (run 2): pictures of the website button on simulators, and a Mac test copy. Removed before merging.
+# TEMPORARY (run 3): pictures of the website button on simulators, and a Mac test copy. Removed before merging.
 name: Website button pictures
 on:
   push:
@@ -23,7 +23,6 @@ jobs:
       - name: Open pages from launch arguments (this run only)
         run: |
           sed -i '' 's/column: NavigationSplitViewColumn = .sidebar/column: NavigationSplitViewColumn = UserDefaults.standard.string(forKey: "testSection") == nil ? .sidebar : .detail/; s/NavigationSplitView(preferredCompactColumn/NavigationSplitView(columnVisibility: .constant(.all), preferredCompactColumn/' JaguarsHub/App/RootView.swift
-          sed -i '' 's/        .jagPage("Home")/        .defaultScrollAnchor(.bottom).jagPage("Home")/' JaguarsHub/Views/ScheduleViews.swift
           git diff --stat
       - name: Build
         run: |
@@ -38,8 +37,7 @@ jobs:
           xcrun simctl boot "$D"; xcrun simctl bootstatus "$D" -b; xcrun simctl install "$D" "$APP"
           W=60
           for look in dark light; do
-            for page in menu home; do
-              [ "$N" = pad ] && [ $page = menu ] && continue
+            for page in menu; do
               A=(-appearance $look -newYearParty2027 NO); [ $page = home ] && A+=(-testSection home)
               xcrun simctl terminate "$D" $ID || true
               xcrun simctl launch "$D" $ID "${A[@]}"; sleep $W; W=30

@@ -75,7 +75,6 @@ struct HomeView: View {
                     }
                     Button("All news") { nav.section = .news }.buttonStyle(.jag(.jagCyan, prominent: false, compact: true))
                 }
-                WebsiteBanner()
             }
             .padding(compact ? 14 : 24)
             .fitScreenWidth()

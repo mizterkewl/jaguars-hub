@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// The program's website, promoted in the side menu and at the bottom of Home. Both are pink-to-purple tiles that match
-/// the website's own "Get the app" tile, and look the same in the light and dark appearances, so their colors are fixed.
-/// They open the browser, not a page inside the app: the site has a Donate page, and Apple wants donations kept out of apps.
+/// The program's website, promoted in the side menu with a pink-to-purple tile that matches the website's own
+/// "Get the app" tile. It looks the same in the light and dark appearances, so its colors are fixed.
+/// It opens the browser, not a page inside the app: the site has a Donate page, and Apple wants donations kept out of apps.
 private enum Website {
     static let url = URL(string: Store.site)!
     static let name = "jaguarshq.com"
@@ -11,45 +11,6 @@ private enum Website {
     static let pillText = Color(hex: 0x4C1795)
     static let tile = LinearGradient(colors: [Color(hex: 0xC9146C), Color(hex: 0x8A1C9C), Color(hex: 0x4C1795)],
                                      startPoint: .topLeading, endPoint: .bottomTrailing)
-}
-
-/// The wide banner that closes the Home page.
-struct WebsiteBanner: View {
-    @Environment(\.isCompact) private var compact
-
-    var body: some View {
-        WebsiteLink(radius: 26) {
-            if compact {
-                VStack(alignment: .leading, spacing: 20) {
-                    words.padding([.horizontal, .top], 20)
-                    // The picture runs off the bottom edge.
-                    Color.clear.frame(height: 150)
-                        .overlay(alignment: .top) { WebsiteWindow(width: 290).rotationEffect(.degrees(-3)) }
-                }
-            } else {
-                HStack(spacing: 20) {
-                    words
-                    Spacer(minLength: 0)
-                    Color.clear.frame(width: 300)
-                        .overlay(alignment: .top) { WebsiteWindow(width: 296).rotationEffect(.degrees(-4)).offset(y: 4) }
-                }
-                .padding(.leading, 28).padding(.trailing, 24).padding(.vertical, 28)
-            }
-        }
-    }
-
-    private var words: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Kicker(text: "Our website", color: .white)
-            Text("SEE MORE AT\nJAGUARSHQ.COM").font(.jagDisplay(compact ? 24 : 28)).foregroundStyle(.white)
-                .lineLimit(2).minimumScaleFactor(0.5)   // shrinks sooner than split the address
-            Text("Our programs, player stories, college trips and team videos.")
-                .font(.jagBody(14.5)).foregroundStyle(.white)
-                .fixedSize(horizontal: false, vertical: true)
-            WebsitePill(text: "Visit the website", size: 14).padding(.top, 4)
-        }
-        .multilineTextAlignment(.leading)
-    }
 }
 
 /// The tile at the bottom of the side menu: a slim one, or a taller one where the menu leaves room for it.
@@ -85,7 +46,7 @@ struct WebsiteMenuTile: View {
 
 // MARK: Pieces
 
-/// One tappable tile that opens the website in the browser.
+/// The tappable tile that opens the website in the browser.
 private struct WebsiteLink<Content: View>: View {
     let radius: CGFloat
     @ViewBuilder var content: Content
