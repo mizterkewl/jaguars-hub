@@ -1,0 +1,99 @@
+# TEMPORARY: pictures of the new Home sections on simulators, with made-up data only. Removed before merging.
+name: Home page pictures
+on:
+  push:
+    branches: [claude/project-thread-mlui4v]
+    paths: [.github/workflows/home-screens.yml]
+permissions:
+  contents: read
+concurrency:
+  group: home-screens
+  cancel-in-progress: true
+jobs:
+  sims:
+    runs-on: macos-26-intel
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: phone, device: '^ +iPhone 17 \(' }
+          - { name: small, device: '^ +iPhone (16e|17e|SE)' }
+          - { name: pad, device: '^ +iPad (Air 11|mini|\()' }
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - name: Made-up data and launch arguments (this run only)
+        run: |
+          python3 - <<'PY'
+          def sub(p, pairs):
+              s = open(p).read()
+              for a, b in pairs:
+                  assert s.count(a) >= 1, (p, a)
+                  s = s.replace(a, b)
+              open(p, 'w').write(s)
+          U = 'UserDefaults.standard'
+          sub('JaguarsHub/App/RootView.swift', [('column: NavigationSplitViewColumn = .sidebar', 'column: NavigationSplitViewColumn = .detail')])
+          sub('JaguarsHub/Views/ScheduleViews.swift', [
+              ('                JoinBanner()\n', ''), ('                HighlightsSection()\n', ''), ('                HomeStatsSection()\n', ''), ('                CollegeSection()\n', ''),
+              ('        .jagPage("Home")\n', f'        .defaultScrollAnchor({U}.bool(forKey: "testBottom") ? .bottom : {U}.bool(forKey: "testMiddle") ? .center : .top)\n        .jagPage("Home")\n')])
+          sub('JaguarsHub/Views/HomeBoards.swift', [
+              ('@State private var at: String?', f'@State private var at: String? = {U}.string(forKey: "testAt")'),
+              ('MediaImage(id: id, contentMode: .fit)', 'Logo()'), ('MediaImage(id: id)', 'Logo()')])
+          sub('JaguarsHub/Views/AnnouncementViews.swift', [('@State private var at: String?', f'@State private var at: String? = {U}.string(forKey: "testAt")')])
+          sub('JaguarsHub/Core/HubStore.swift', [
+              ('    func list(_ collection: String) -> [Doc] {\n', '''    static let sample: [String: JSON] = {
+                  func at(_ n: Int) -> JSON { .string(Dates.iso.string(from: Calendar.current.date(byAdding: .day, value: n, to: Date())!)) }
+                  func ev(_ n: Int, _ type: String, _ opp: String, _ team: String, _ place: String, _ start: String = "18:00", _ end: String = "20:00") -> JSON {
+                      ["type": .string(type), "date": at(n), "start": .string(start), "end": .string(end), "location": .string(place), "team": .string(team), "opp": .string(opp), "site": "Away"]
+                  }
+                  func post(_ n: Int, _ title: String, _ cat: String, _ body: String, _ photo: String = "") -> JSON {
+                      ["title": .string(title), "cat": .string(cat), "body": .string(body), "photo": .string(photo), "date": at(-n), "created": .n(1000 - n)]
+                  }
+                  var d: [String: JSON] = [:]
+                  d["schedule/a"] = ev(3, "Practice", "", "16U", "Sample Gym, 100 Example Street, Bronx, NY")
+                  d["schedule/b"] = ev(9, "Game", "Sample Long Opponent Academy", "16U", "Sample High School, 1 Example Avenue, Bronx, NY", "13:00", "15:00")
+                  d["schedule/c"] = ev(20, "Tryout", "", "Post Grad", "", "", "")
+                  d["schedule/d"] = ev(48, "Tournament", "", "", "Sample Center")
+                  d["schedule/e"] = ev(49, "Practice", "", "16U", "Sample Gym")
+                  d["schedule/f"] = ev(56, "Practice", "", "16U", "Sample Gym")
+                  d["announcements/a"] = ["title": "Sample first practice", "body": "Made-up announcement to test the layout. Practice starts next month, and the place and times will be posted here as soon as they're set. Bring water and a ball.", "priority": "important", "pinned": true, "date": at(-1), "expires": at(20), "link": "https://example.com", "created": 2]
+                  d["announcements/b"] = ["title": "Sample uniforms", "body": "Short one.", "priority": "normal", "pinned": false, "date": at(-3), "expires": "", "link": "", "created": 1]
+                  d["news/a"] = post(1, "Sample story with a picture and a headline that runs long enough to wrap onto a second line", "Tournament", "Made-up story to test the layout of the big card on every size of screen.", "x")
+                  d["news/b"] = post(2, "Sample shout-out", "Shout-out", "Made-up story.")
+                  d["news/c"] = post(4, "Sample college story", "College", "", "x")
+                  d["reminders/a"] = post(5, "Sample form due", "Jaguars", "")
+                  d["news/d"] = post(6, "Sample story four", "Jaguars", "Made-up.", "x")
+                  return d
+              }()
+              func list(_ collection: String) -> [Doc] {
+                  let docs = Self.sample
+          ''')])
+          PY
+          git diff --stat
+      - name: Build
+        run: |
+          D=$(xcrun simctl list devices available | grep -E '${{ matrix.device }}' | head -1 | grep -oE '[0-9A-F-]{36}')
+          echo "D=$D" >> "$GITHUB_ENV"; xcrun simctl list devices available | grep "$D"
+          xcodebuild -project JaguarsHub.xcodeproj -scheme JaguarsHub -configuration Debug -destination "id=$D" -derivedDataPath "$RUNNER_TEMP/dd" -quiet build
+      - name: Pictures
+        run: |
+          mkdir -p /tmp/shots; set -x
+          APP=$(find "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name 'Jaguars*.app')
+          ID=com.jaguarshq.teamhub; N=${{ matrix.name }}
+          xcrun simctl boot "$D"; xcrun simctl bootstatus "$D" -b; xcrun simctl ui "$D" appearance light; xcrun simctl install "$D" "$APP"
+          W=90
+          shot() {
+            local n=$1; shift
+            xcrun simctl terminate "$D" $ID || true
+            xcrun simctl launch "$D" $ID -newYearParty2027 NO "$@"; sleep $W; W=35
+            xcrun simctl spawn "$D" launchctl list | grep -q "$ID" || { echo "::error::app not running for $n"; exit 1; }
+            xcrun simctl io "$D" screenshot "/tmp/shots/$N-$n.png"
+          }
+          shot top; shot middle -testMiddle YES; shot bottom -testBottom YES
+          shot ticket2 -testMiddle YES -testAt schedule/b; shot ticket3 -testMiddle YES -testAt schedule/c
+          shot news2 -testBottom YES -testAt news/b; shot reminder -testBottom YES -testAt reminders/a
+          shot announce2 -testAt announcements/b; shot coach -demoPreview
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'shots-${{ matrix.name }}', path: /tmp/shots, retention-days: 1 }
