@@ -52,7 +52,7 @@ struct ScheduleView: View {
                             .buttonStyle(RosterCardPress())
                             .contextMenu { menu(next) }
                     }
-                    let calendar = EventCalendar(events: shown, day: $day, month: Self.openingMonth(upcoming, past),
+                    let calendar = EventCalendar(events: shown, day: $day, month: showPast ? Self.openingMonth(past, upcoming) : Self.openingMonth(upcoming, past),
                                                  add: { adding = NewEvent(date: $0) }, menu: { menu($0) })
                     if compact {
                         controls(upcoming: upcoming.count, past: past.count, teams: teams, team: team)
@@ -190,9 +190,9 @@ struct ScheduleView: View {
         let c = Calendar(identifier: .gregorian)
         return c.date(from: c.dateComponents([.year, .month], from: date)) ?? date
     }
-    /// The month the calendar opens on: the next event's, else the last one's, else this month.
-    static func openingMonth(_ upcoming: [Doc], _ past: [Doc]) -> Date {
-        firstOfMonth((upcoming.first ?? past.first).flatMap { Dates.day($0["date"].str) } ?? Date())
+    /// The month the calendar opens on: the first event's in the list on show, else in the other list, else this month.
+    static func openingMonth(_ shown: [Doc], _ other: [Doc]) -> Date {
+        firstOfMonth((shown.first ?? other.first).flatMap { Dates.day($0["date"].str) } ?? Date())
     }
 
     /// The coach's shortcuts on an event.
