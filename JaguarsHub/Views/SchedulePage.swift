@@ -19,6 +19,7 @@ struct ScheduleView: View {
     @State private var adding: NewEvent?
     @State private var editing: Doc?
     @State private var deleting: Doc?
+    @State private var width: CGFloat = 0
     @Namespace private var pill
 
     static let types = ["Practice", "Game", "Tournament", "Scrimmage", "Team event", Join.eventType]
@@ -62,7 +63,7 @@ struct ScheduleView: View {
                         AdaptiveStack(spacing: compact ? 16 : 20) {
                             EventCalendar(events: shown, day: $day, month: Self.openingMonth(upcoming, past),
                                           add: { adding = NewEvent(date: $0) }, menu: { menu($0) })
-                                .frame(width: compact ? nil : 320)
+                                .frame(width: compact ? nil : width < 800 ? 272 : 330)   // leaves the cards room in a small window
                                 .id("calendar")
                             list(upcoming: upcoming, past: past)
                         }
@@ -77,6 +78,7 @@ struct ScheduleView: View {
                 withAnimation(.snappy) { scroll.scrollTo("calendar", anchor: .bottom) }
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .navigationDestination(for: EventRef.self) { EventPage(path: $0.path).compactWhenNarrow() }
         .jagPage("Schedule", "\(upcoming.count) coming up")
         .toolbar {
@@ -286,7 +288,8 @@ private struct EventFacts: View {
             if !e.eventTimes.isEmpty { Label(e.eventTimes, systemImage: "clock") }
             if !e["location"].str.isEmpty { Label(e["location"].str, systemImage: "mappin.and.ellipse") }
         }
-        .font(.jagBody(size)).foregroundStyle(Color.jagMute).lineLimit(1).minimumScaleFactor(0.8)
+        .font(.jagBody(size)).foregroundStyle(Color.jagMute).lineLimit(2).multilineTextAlignment(.leading)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -674,11 +677,11 @@ struct EventPage: View {
             FlowRow(spacing: 10) {
                 if !e.eventIsOver() { AddToCalendarButton(event: e) }
                 if let map = e.eventMap {
-                    Link(destination: map) { Label("Find on Map", systemImage: "map") }.buttonStyle(.jag)
+                    Link(destination: map) { EventAction(title: "Find on Map", icon: "map") }.buttonStyle(.jag)
                 }
-                ShareLink(item: e.eventShareText) { Label("Share", systemImage: "square.and.arrow.up") }.buttonStyle(.jag)
+                ShareLink(item: e.eventShareText) { EventAction(title: "Share", icon: "square.and.arrow.up") }.buttonStyle(.jag)
                 if ScheduleView.scored.contains(e.eventType) {
-                    Button { ScheduleView.startBox(e, hub, nav) } label: { Label("Start Box Score", systemImage: "sportscourt") }
+                    Button { ScheduleView.startBox(e, hub, nav) } label: { EventAction(title: "Start Box Score", icon: "sportscourt") }
                         .buttonStyle(.jag).coachOnly()
                 }
             }
@@ -706,7 +709,8 @@ struct EventPage: View {
             ("Team", e["team"].str, "person.3.fill", .jagGreen),
             ("Opponent", e["opp"].str, "flag.fill", .jagPurple),
         ].filter { !$0.1.isEmpty }
-        return LazyVGrid(columns: [GridItem(.adaptive(minimum: compact ? 150 : 210), spacing: 12)], spacing: 12) {
+        let columns = compact ? 2 : items.count <= 4 ? items.count : 3
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: columns), spacing: 12) {
             ForEach(items, id: \.0) { label, value, icon, c in
                 VStack(alignment: .leading, spacing: 6) {
                     Label(label.uppercased(), systemImage: icon).font(.jagKicker(9.5)).foregroundStyle(c)

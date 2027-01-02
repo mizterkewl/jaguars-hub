@@ -130,6 +130,7 @@ extension View {
                         Text(title.uppercased()).font(.jagDisplay(16)).foregroundStyle(Color.jagInk).neon(.jagPink, radius: 8)
                         if !subtitle.isEmpty && Platform.isMac { Text(subtitle).font(.jagBody(12)).foregroundStyle(Color.jagMute) }
                     }
+                    .padding(.horizontal, Platform.isMac ? 10 : 0)   // the Mac draws a rounded background right around it
                     .fixedSize()
                 }
             }

@@ -132,6 +132,17 @@ extension Doc {
     }
 }
 
+/// The label of an event page button. Icons differ in height, so each gets the same room and the words line up.
+struct EventAction: View {
+    let title: String, icon: String
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon).frame(height: 14)
+            Text(title).lineLimit(1)
+        }
+    }
+}
+
 /// Puts one event in the person's own calendar. They check it and save it themselves, so the app never
 /// reads their calendar and never asks for access to it.
 struct AddToCalendarButton: View {
@@ -142,7 +153,7 @@ struct AddToCalendarButton: View {
     #endif
 
     var body: some View {
-        Button(action: add) { Label("Add to Calendar", systemImage: "calendar.badge.plus") }
+        Button(action: add) { EventAction(title: "Add to Calendar", icon: "calendar.badge.plus") }
             .buttonStyle(.jagProminent)
             #if os(iOS)
             .sheet(isPresented: $showing) { NewCalendarEvent(event: event).ignoresSafeArea() }
