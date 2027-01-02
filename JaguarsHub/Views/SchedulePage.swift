@@ -208,7 +208,7 @@ struct ScheduleView: View {
     static func startBox(_ e: Doc, _ hub: HubStore, _ nav: Navigator) {
         let id = hub.add("games", ["date": e["date"], "ctx": "Jaguars", "label": e["team"], "opp": .string(e["opp"].str.isEmpty ? "TBA" : e["opp"].str),
                                    "kind": .string(e["type"].str == "Scrimmage" ? "Scrimmage" : "Tournament"),
-                                   "site": .string(e["site"].str.isEmpty ? "Home" : e["site"].str), "event": e["name"], "us": 0, "them": 0, "box": [:]])
+                                   "site": .string(e["site"].str.isEmpty ? "Home" : e["site"].str), "event": e["type"].str == "Tournament" ? e["name"] : "", "us": 0, "them": 0, "box": [:]])
         nav.openGame("games/" + id)
     }
 }
