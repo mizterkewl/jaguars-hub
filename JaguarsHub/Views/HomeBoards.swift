@@ -22,6 +22,11 @@ struct HomeDeck<Page: View>: View {
         }
         .scrollTargetBehavior(.paging)
         .scrollPosition(id: $at)
+        .onScrollPhaseChange { _, phase, context in   // after a swipe, light the button of the card it stopped on
+            guard phase == .idle else { return }
+            let g = context.geometry, i = Int((g.contentOffset.x / max(1, g.containerSize.width)).rounded())
+            if ids.indices.contains(i), ids[i] != Self.current(ids, at) { at = ids[i] }
+        }
         #else
         let current = Self.current(ids, at)
         ZStack {   // all of them, so the section keeps the height of the tallest
