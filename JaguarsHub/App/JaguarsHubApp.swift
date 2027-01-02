@@ -75,9 +75,12 @@ final class Navigator: ObservableObject {
     @Published var newsArticle: String?
     /// The game to show on Games & Box Scores (its doc path).
     @Published var game: String?
+    /// The reminder to put on the clock on the Reminders page (its doc path).
+    @Published var reminder: String?
 
     func openNews(_ path: String) { newsArticle = path; section = .news }
     func openGame(_ path: String) { game = path; section = .games }
+    func openReminder(_ path: String) { reminder = path; section = .reminders }
 }
 
 enum Section: String, CaseIterable, Identifiable, Hashable {

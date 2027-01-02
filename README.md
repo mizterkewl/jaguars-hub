@@ -5,6 +5,8 @@ Native app (SwiftUI) for Mac, iPhone and iPad, for Jaguars Academy Elite Inc. On
 - **Coach:** Home, Join & Tryouts, Schedule, Reminders, Roster, Games & Box Scores, Season Stats, High School Stats, Gallery, News, Store & Orders.
 - **Everyone else:** Home, Join & Tryouts, Schedule, Reminders, Roster, Games & Box Scores, Season Stats, High School Stats, Gallery and News, without signing in.
 
+Checking off a reminder is personal: the check is saved on that device only and nobody else sees it.
+
 Join & Tryouts links to the official registration form on Cognito Forms, which opens in the browser, so the app never handles those details. Tryout dates are Schedule events with the type "Tryout".
 
 The app is dark only, whatever the device is set to. Its colours are in `JaguarsHub/App/Theme.swift`.

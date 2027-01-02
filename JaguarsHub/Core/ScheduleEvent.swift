@@ -135,8 +135,8 @@ extension Doc {
 
     // MARK: Sharing
 
-    /// "Jaguars 16U Practice"
-    var eventFullTitle: String { ["Jaguars", self["team"].str, eventTitle].filter { !$0.isEmpty }.joined(separator: " ") }
+    /// "Jaguars 16U Practice". A reminder keeps its own title.
+    var eventFullTitle: String { [collection == "reminders" ? "" : "Jaguars", self["team"].str, eventTitle].filter { !$0.isEmpty }.joined(separator: " ") }
 
     var eventShareText: String {
         [eventFullTitle, [Dates.pretty(self["date"].str), eventTimes].filter { !$0.isEmpty }.joined(separator: ", "),
@@ -192,13 +192,14 @@ struct EventAction: View {
 struct AddToCalendarButton: View {
     @EnvironmentObject var hub: HubStore
     let event: Doc
+    var prominent = true
     #if os(iOS)
     @State private var showing = false
     #endif
 
     var body: some View {
         Button(action: add) { EventAction(title: "Add to Calendar", icon: "calendar.badge.plus") }
-            .buttonStyle(.jagProminent)
+            .buttonStyle(JagButtonStyle(prominent: prominent))
             #if os(iOS)
             .sheet(isPresented: $showing) { NewCalendarEvent(event: event).ignoresSafeArea() }
             #endif
