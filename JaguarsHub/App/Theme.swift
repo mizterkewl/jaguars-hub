@@ -99,7 +99,6 @@ extension View {
         self.fullWidthBesideStatusStrip()
             .navigationTitle(title)
             .scrollContentBackground(.hidden)
-            .partyDecor(pennants: title != "Home")
             .background(JagBackground())
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)

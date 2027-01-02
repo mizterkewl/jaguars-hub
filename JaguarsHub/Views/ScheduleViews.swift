@@ -14,7 +14,6 @@ struct HomeView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                WhenParty { LazyVStack { NewYearBanner() } }   // lazy: it only animates while it's on screen
                 AdaptiveStack(spacing: compact ? 14 : 26, rowAlignment: .center) {
                     Logo().frame(width: compact ? 84 : 132, height: compact ? 84 : 132).neon(.jagPink, radius: 26)
                     VStack(alignment: .leading, spacing: 8) {

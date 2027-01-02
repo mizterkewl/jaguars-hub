@@ -89,7 +89,6 @@ struct MainView: View {
                             }
                             ForEach(g.1) { row($0) }
                         }
-                        WhenParty { MenuBalloons() }
                         Spacer(minLength: 8)
                         WebsiteMenuTile(tall: menuHeight >= 760)
                     }
@@ -254,7 +253,6 @@ enum Legal {
 
 struct SettingsView: View {
     @EnvironmentObject var hub: HubStore
-    @AppStorage(NewYear.settingKey) private var party = true
     var body: some View {
         Form {
             LabeledContent("Signed in as", value: hub.email.isEmpty ? "Not signed in" : hub.email)
@@ -267,7 +265,6 @@ struct SettingsView: View {
                 Text(AppPaths.dir.lastPathComponent).foregroundStyle(Color.jagMute)
                 #endif
             }
-            if !NewYear.isOver() { Toggle("New Year's party", isOn: $party) }
             Link("Privacy Policy", destination: Legal.privacy)
             Link("Contact thejaeinc@gmail.com", destination: Legal.contact)
         }
