@@ -52,7 +52,7 @@ struct ScheduleView: View {
                             .buttonStyle(RosterCardPress())
                             .contextMenu { menu(next) }
                     }
-                    let calendar = EventCalendar(events: shown, day: $day, month: Self.openingMonth(upcoming, past),
+                    let calendar = EventCalendar(events: shown, day: $day, month: showPast ? Self.openingMonth(past, upcoming) : Self.openingMonth(upcoming, past),
                                                  add: { adding = NewEvent(date: $0) }, menu: { menu($0) })
                     if compact {
                         controls(upcoming: upcoming.count, past: past.count, teams: teams, team: team)
@@ -190,9 +190,9 @@ struct ScheduleView: View {
         let c = Calendar(identifier: .gregorian)
         return c.date(from: c.dateComponents([.year, .month], from: date)) ?? date
     }
-    /// The month the calendar opens on: the next event's, else the last one's, else this month.
-    static func openingMonth(_ upcoming: [Doc], _ past: [Doc]) -> Date {
-        firstOfMonth((upcoming.first ?? past.first).flatMap { Dates.day($0["date"].str) } ?? Date())
+    /// The month the calendar opens on: the first event's in the list on show, else in the other list, else this month.
+    static func openingMonth(_ shown: [Doc], _ other: [Doc]) -> Date {
+        firstOfMonth((shown.first ?? other.first).flatMap { Dates.day($0["date"].str) } ?? Date())
     }
 
     /// The coach's shortcuts on an event.
@@ -306,13 +306,12 @@ struct EventSection<Actions: View>: View {
                     .accessibilityLabel("\(events.count) \(past ? "past" : "upcoming")")
             }
             if events.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: group.icon).font(.system(size: 26, weight: .bold)).foregroundStyle(group.color.opacity(0.45)).accessibilityHidden(true)
+                VStack(spacing: 3) {
                     Text(past ? "None yet" : "None scheduled yet").font(.jagBody(14, weight: .bold)).foregroundStyle(Color.jagTitle)
                     Text("\(group.what) \(past ? "move here when they're over." : "will show here.")")
                         .font(.jagBody(12.5)).foregroundStyle(Color.jagMute).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(.vertical, 12)
+                .padding(.vertical, 4)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 VStack(spacing: 8) {
@@ -849,7 +848,8 @@ struct EventPage: View {
                 if !next { Image(systemName: "chevron.left").font(.system(size: 12, weight: .bold)).foregroundStyle(e.eventColor) }
                 VStack(alignment: next ? .trailing : .leading, spacing: 4) {
                     Kicker(text: next ? "Next" : "Previous", color: e.eventColor)
-                    Text(e.eventTitle).font(.jagBody(14, weight: .bold)).foregroundStyle(Color.jagTitle).lineLimit(1)
+                    Text(e.eventTitle).font(.jagBody(14, weight: .bold)).foregroundStyle(Color.jagTitle).lineLimit(2)
+                        .multilineTextAlignment(next ? .trailing : .leading)
                     Text(Dates.day(e["date"].str)?.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()) ?? "")
                         .font(.jagBody(12)).foregroundStyle(Color.jagMute)
                 }

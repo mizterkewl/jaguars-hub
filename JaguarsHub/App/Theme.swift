@@ -188,7 +188,8 @@ struct UnevenTopBar: Shape {
     let radius: CGFloat
     func path(in r: CGRect) -> Path {
         // Starts where the card's corners end, so the tips don't stick out past the curve.
-        Path(roundedRect: r.insetBy(dx: radius, dy: 0), cornerRadius: r.height / 2)
+        guard r.width > radius * 2 else { return Path() }
+        return Path(roundedRect: r.insetBy(dx: radius, dy: 0), cornerRadius: r.height / 2)
     }
 }
 
