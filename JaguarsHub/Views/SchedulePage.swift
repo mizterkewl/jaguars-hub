@@ -85,6 +85,7 @@ struct ScheduleView: View {
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .navigationDestination(for: EventRef.self) { EventPage(path: $0.path).compactWhenNarrow() }
+        .clearTitleWhenScrolled()
         .jagPage("Schedule", "\(upcoming.count) coming up")
         .toolbar {
             Button { adding = NewEvent(date: day ?? Dates.today) } label: { Label("Add Event", systemImage: "plus") }
@@ -702,6 +703,7 @@ struct EventPage: View {
                     .frame(height: 400)
             }
         }
+        .clearTitleWhenScrolled()
         .jagPage(e?.eventType ?? "Event")
         .toolbar {
             if let e {
