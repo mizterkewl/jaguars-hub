@@ -60,10 +60,11 @@ enum EventGroup: String, CaseIterable, Identifiable {
 extension Doc {
     var eventType: String { self["type"].str.isEmpty ? "Event" : self["type"].str }
 
-    /// "Practice", "Game vs Columbus" or "Game at Columbus".
+    /// "Practice", "Game vs Columbus" or "Game at Columbus". A tournament goes by its name when it has one.
     var eventTitle: String {
-        let opp = self["opp"].str
-        return opp.isEmpty ? eventType : "\(eventType) \(self["site"].str == "Away" ? "at" : "vs") \(opp)"
+        let opp = self["opp"].str, name = self["name"].str.trimmingCharacters(in: .whitespaces)
+        let what = self["type"].str == "Tournament" && !name.isEmpty ? name : eventType
+        return opp.isEmpty ? what : "\(what) \(self["site"].str == "Away" ? "at" : "vs") \(opp)"
     }
     /// "2:00 PM – 5:00 PM", or as much of it as the coach filled in.
     var eventTimes: String {

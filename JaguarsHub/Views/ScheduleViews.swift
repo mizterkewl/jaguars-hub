@@ -109,6 +109,7 @@ struct EventEditor: View {
     var body: some View {
         EditorSheet(title: doc == nil ? "New Event" : "Edit Event", canSave: !d["date"].isNilOrEmpty, onSave: save) {
             Picker("Type", selection: field($d, "type")) { ForEach(ScheduleView.types, id: \.self) { Text($0).tag($0) } }
+            if d["type"]?.str == "Tournament" { TextField("Tournament name", text: field($d, "name")) }
             DatePicker("Date", selection: dateField($d, "date"), displayedComponents: .date)
             DatePicker("Starts", selection: timeField($d, "start"), displayedComponents: .hourAndMinute)
             DatePicker("Ends", selection: timeField($d, "end"), displayedComponents: .hourAndMinute)
