@@ -1,4 +1,4 @@
-# TEMPORARY (run 6): pictures of the Schedule page on simulators, and a Mac test copy. Removed before merging.
+# TEMPORARY (run 7): pictures of the Schedule page on simulators, and a Mac test copy. Removed before merging.
 name: Schedule page pictures
 on:
   push:
@@ -35,7 +35,7 @@ jobs:
           U = 'UserDefaults.standard'
           sub('JaguarsHub/App/RootView.swift', [
               ('column: NavigationSplitViewColumn = .sidebar', 'column: NavigationSplitViewColumn = .detail'),
-              ('case .schedule: ScheduleView()', f'case .schedule: ScheduleView().navigationDestination(isPresented: .constant({U}.integer(forKey: "testEvent") > 0 && ScheduleView.events(hub).count >= {U}.integer(forKey: "testEvent"))) {{ EventPage(path: ScheduleView.events(hub)[{U}.integer(forKey: "testEvent") - 1].path).compactWhenNarrow() }}'),
+              ('case .schedule: ScheduleView()', f'case .schedule: ScheduleView().navigationDestination(isPresented: .constant({U}.integer(forKey: "testEvent") > 0 && ScheduleView.events(hub).count >= {U}.integer(forKey: "testEvent"))) {{ let n = {U}.integer(forKey: "testEvent"), all = ScheduleView.events(hub); if n > 0, all.count >= n {{ EventPage(path: all[n - 1].path).compactWhenNarrow() }} }}'),
               ('NavigationSplitView(preferredCompactColumn: $column)', f'NavigationSplitView(columnVisibility: .constant({U}.bool(forKey: "testWide") ? .detailOnly : .automatic), preferredCompactColumn: $column)')])
           sub('JaguarsHub/App/JaguarsHubApp.swift', [('@Published var section: Section? = .home', '@Published var section: Section? = .schedule')])
           sub('JaguarsHub/Core/ScheduleEvent.swift', [('@State private var showing = false', f'@State private var showing = {U}.bool(forKey: "testCalendar")')])
@@ -86,6 +86,11 @@ jobs:
             local n=$1 look=$2; shift 2
             xcrun simctl terminate "$D" $ID || true
             xcrun simctl launch "$D" $ID -appearance $look -newYearParty2027 NO "$@"; sleep $W; W=22
+            # No picture of a home screen: the app has to be running.
+            if ! xcrun simctl spawn "$D" launchctl list | grep -q "$ID"; then
+              echo "::error::The app isn't running for $n"; FAILED=1
+              for f in $(ls -t ~/Library/Logs/DiagnosticReports/Jaguars* 2>/dev/null | head -1); do head -c 6000 "$f"; done
+            fi
             xcrun simctl io "$D" screenshot "/tmp/shots/$N-$n-$look.png"
           }
           shot real dark
@@ -98,6 +103,7 @@ jobs:
           if [ $N = pad ]; then shot wide dark -testWide YES; shot widesample dark -testWide YES -testSample YES; shot widesamplebottom dark -testWide YES -testSample YES -testBottom YES; fi
           shot sampleevent dark -testSample YES -testEvent 3; shot sampleresult dark -testSample YES -testEvent 2
           shot calendar dark -testEvent 1 -testCalendar YES
+          exit ${FAILED:-0}
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'shots-${{ matrix.name }}', path: /tmp/shots, retention-days: 1 }
