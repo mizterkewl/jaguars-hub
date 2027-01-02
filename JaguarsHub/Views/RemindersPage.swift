@@ -587,7 +587,7 @@ struct ShotClock: View {
             VStack(spacing: 0) {
                 Text("\(days ?? 0)").font(.jagNumber(size * 0.42)).foregroundStyle(Color.jagTitle).neon(color, radius: 12)
                     .monospacedDigit().contentTransition(.numericText()).lineLimit(1).minimumScaleFactor(0.5)
-                caption(days == 1 ? "DAY LEFT" : "DAYS LEFT")
+                caption(days == 1 ? "DAY" : "DAYS")   // more words would run into the lights
             }
             .frame(width: size * 0.66)
         }
@@ -719,9 +719,10 @@ struct ReminderSection<Actions: View>: View {
                 }
             }
         }
+        .padding(compact ? 14 : 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .clipped()
-        .jagCard(padding: compact ? 14 : 16, radius: 22, accent: time.color)
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))   // pages slide in from the card's edge
+        .jagCard(padding: 0, radius: 22, accent: time.color)
     }
 
     private func turn(_ to: Int, forward f: Bool) {

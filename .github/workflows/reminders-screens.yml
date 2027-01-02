@@ -1,4 +1,4 @@
-# TEMPORARY (run 1): pictures of the Reminders page on simulators, and a Mac test copy. Removed before merging.
+# TEMPORARY (run 2): pictures of the Reminders page on simulators, and a Mac test copy. Removed before merging.
 name: Reminders page pictures
 on:
   push:
@@ -12,7 +12,7 @@ concurrency:
 jobs:
   sims:
     runs-on: macos-26-intel
-    timeout-minutes: 40
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
@@ -33,7 +33,7 @@ jobs:
                   s = s.replace(a, b)
               open(p, 'w').write(s)
           U = 'UserDefaults.standard'
-          sub('JaguarsHub/App/RootView.swift', [('column: NavigationSplitViewColumn = .sidebar', 'column: NavigationSplitViewColumn = .detail')])
+          sub('JaguarsHub/App/RootView.swift', [('column: NavigationSplitViewColumn = .sidebar', 'column: NavigationSplitViewColumn = .detail'), ('                nav.section = .home\n', '')])
           sub('JaguarsHub/App/JaguarsHubApp.swift', [('@Published var section: Section? = .home', '@Published var section: Section? = .reminders')])
           sub('JaguarsHub/Core/ScheduleEvent.swift', [('@State private var showing = false', f'@State private var showing = {U}.bool(forKey: "testCalendar")')])
           sub('JaguarsHub/Views/RemindersPage.swift', [
@@ -81,11 +81,11 @@ jobs:
           APP=$(find "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name 'Jaguars*.app')
           ID=com.jaguarshq.teamhub; N=${{ matrix.name }}
           xcrun simctl boot "$D"; xcrun simctl bootstatus "$D" -b; xcrun simctl install "$D" "$APP"
-          W=60
+          W=90
           shot() { # name look args...
             local n=$1 look=$2; shift 2
             xcrun simctl terminate "$D" $ID || true
-            xcrun simctl launch "$D" $ID -appearance $look -newYearParty2027 NO "$@"; sleep $W; W=22
+            xcrun simctl launch "$D" $ID -appearance $look -newYearParty2027 NO "$@"; sleep $W; W=40
             xcrun simctl io "$D" screenshot "/tmp/shots/$N-$n-$look.png"
           }
           shot real dark; shot realbottom dark -testBottom YES
