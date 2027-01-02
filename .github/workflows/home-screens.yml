@@ -68,7 +68,7 @@ jobs:
                   for (k, n, cat, title) in [("m", 2, "Testing (SAT/ACT)", "Sample test registration closes"), ("n", 14, "Financial aid", "Sample aid form opens for next year"), ("o", 30, "College applications", "Sample State University regular decision application deadline"), ("p", 61, "College applications", "Sample College"), ("q", 88, "Testing (SAT/ACT)", "Sample test day"), ("r", 120, "Financial aid", "Sample grant"), ("s", 130, "Financial aid", "Sample grant two")] {
                       d["reminders/" + k] = ["title": .string(title), "cat": .string(cat), "date": at(n), "created": 0]
                   }
-                  d["reminders/a"] = post(5, "Sample form due", "Jaguars", "")
+                  d["reminders/a"] = ["title": "Sample form due", "cat": "Jaguars", "date": at(10), "created": .n(Int(Date().timeIntervalSince1970 * 1000) - 86400000)]
                   d["news/d"] = post(6, "Sample story four", "Jaguars", "Made-up.", "x")
                   return d
               }()

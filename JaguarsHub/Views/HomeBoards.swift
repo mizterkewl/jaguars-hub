@@ -23,9 +23,15 @@ struct HomeDeck<Page: View>: View {
         .scrollTargetBehavior(.paging)
         .scrollPosition(id: $at)
         #else
-        if let id = Self.current(ids, at) {
-            page(id).id(id).transition(.opacity.combined(with: .scale(scale: 0.97)))
+        let current = Self.current(ids, at)
+        ZStack {   // all of them, so the section keeps the height of the tallest
+            ForEach(ids, id: \.self) { id in
+                let on = id == current
+                page(id).opacity(on ? 1 : 0).scaleEffect(on ? 1 : 0.97).zIndex(on ? 1 : 0)
+                    .disabled(!on).allowsHitTesting(on).accessibilityHidden(!on)
+            }
         }
+        .fixedSize(horizontal: false, vertical: true)
         #endif
     }
 }
@@ -51,11 +57,11 @@ struct DeckRail<Label: View>: View {
                             .id(id)
                     }
                 }
-                .padding(8)   // room for the glow
+                .padding(14)   // room for the glow
             }
             .onChange(of: at) { id in if let id { withAnimation(.snappy) { scroll.scrollTo(id, anchor: .center) } } }
         }
-        .padding(-8)
+        .padding(-14)
     }
 }
 
@@ -135,9 +141,13 @@ struct EventTicket: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(alignment: compact ? .topTrailing : .bottomLeading) {
-            Image(systemName: e.eventIcon).font(.system(size: compact ? 120 : 180, weight: .bold)).foregroundStyle(c.opacity(0.08))
-                .rotationEffect(.degrees(-14)).offset(x: compact ? 20 : 240, y: compact ? -6 : 40).accessibilityHidden(true)
+        .background {
+            Color.clear.overlay(alignment: compact ? .topTrailing : .trailing) {
+                Image(systemName: e.eventIcon).font(.system(size: compact ? 120 : 180, weight: .bold)).foregroundStyle(c.opacity(0.1))
+                    .rotationEffect(.degrees(-14)).offset(x: compact ? 20 : -24, y: compact ? -6 : 20)
+            }
+            .clipped().padding(compact ? .bottom : .trailing, stub)   // stays off the stub
+            .accessibilityHidden(true)
         }
         .background(LinearGradient(colors: [c.opacity(hover ? 0.34 : 0.24), c.opacity(0.08)], startPoint: .topLeading, endPoint: .bottomTrailing))
         .background(Theme.tile)
@@ -154,7 +164,7 @@ struct EventTicket: View {
     private func details(_ c: Color, _ now: Date) -> some View {
         let on = e.eventIsOn(now)
         return VStack(alignment: .leading, spacing: 8) {
-            Kicker(text: on ? "Happening now" : first ? "Next up" : e.eventCountdown, color: on ? .jagGreen : c)
+            Kicker(text: on ? "Happening now" : first ? "Next up" : e.eventStart == nil ? "Coming up" : e.eventCountdown, color: on ? .jagGreen : c)
             Text(e.eventTitle.uppercased()).font(.jagDisplay(compact ? 22 : 28)).foregroundStyle(Color.jagTitle).neon(c, radius: 12)
                 .lineLimit(3).minimumScaleFactor(0.7).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
             if !e["team"].str.isEmpty { Tag(text: e["team"].str, color: RosterCard.accent(e["team"].str)) }
@@ -256,7 +266,7 @@ struct HeadlinesSection: View {
     @State private var at: String?
 
     var body: some View {
-        let items = Array((hub.list("news") + hub.list("reminders")).sorted { $0["created"].int > $1["created"].int }.prefix(6))
+        let items = Array((hub.list("news") + hub.list("reminders")).sorted { Self.posted($0) > Self.posted($1) }.prefix(6))
         let ids = items.map(\.path)
         HomeSection(title: "News & reminders", icon: "newspaper.fill", color: .jagCyan) {
             Button("All News") { nav.section = .news }.buttonStyle(.jag(.jagCyan, prominent: false, compact: true))
@@ -278,6 +288,12 @@ struct HeadlinesSection: View {
 
     private func open(_ d: Doc) {
         if d.collection == "reminders" { nav.openReminder(d.path) } else { nav.openNews(d.path) }
+    }
+
+    /// A story's own date. A reminder's date is when it's due, so it goes by the day it was added.
+    private static func posted(_ d: Doc) -> (String, Int) {
+        let created = d["created"].int
+        return (d.collection == "reminders" ? Dates.iso.string(from: Date(timeIntervalSince1970: Double(created) / 1000)) : d["date"].str, created)
     }
 
     static func color(_ d: Doc) -> Color { d.collection == "reminders" ? .jagGold : NewsView.color(d) }
@@ -322,17 +338,23 @@ private struct HeadlineCard: View {
         let id = HeadlinesSection.photo(d)
         if id.isEmpty {
             ZStack {
-                c.opacity(0.10)
+                c.opacity(0.10).mask(fade)
                 Image(systemName: HeadlinesSection.icon(d)).font(.system(size: 76, weight: .bold)).foregroundStyle(c.opacity(0.75)).neon(c, radius: 18)
             }
             .accessibilityHidden(true)
         } else {
             Color.clear
-                .overlay { MediaImage(id: id).blur(radius: 24).opacity(0.5) }
+                .overlay { MediaImage(id: id).blur(radius: 24).opacity(0.5).mask(fade) }
                 .overlay { MediaImage(id: id, contentMode: .fit) }
                 .clipped()
                 .accessibilityHidden(true)
         }
+    }
+
+    /// Blends the picture's background into the side with the words.
+    private var fade: LinearGradient {
+        LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.4)],
+                       startPoint: compact ? .bottom : .leading, endPoint: compact ? .top : .trailing)
     }
 
     private func words(_ c: Color) -> some View {
@@ -371,7 +393,7 @@ private struct HeadlineThumb: View {
             .frame(width: 64, height: 64)
             .clipShape(shape)
             .overlay(shape.stroke(on ? c : Theme.line, lineWidth: on ? 2.5 : 1))
-            .glow(color: on ? c.opacity(0.5) : .clear, radius: 7)
+            .glow(color: on ? c.opacity(0.5) : .clear, radius: 5)
             .opacity(on ? 1 : 0.6)
     }
 }
@@ -387,15 +409,28 @@ struct DeadlineDials: View {
     var body: some View {
         let picked = deadlines.first { $0.path == at } ?? deadlines[0]
         VStack(alignment: .leading, spacing: 12) {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 12) {
-                ForEach(deadlines) { r in
-                    Button { withAnimation(.snappy) { at = r.path } } label: { dial(r, on: r.path == picked.path) }
-                        .buttonStyle(RosterCardPress())
-                        .accessibilityLabel("\(r["title"].str), \(r.eventCountdown)")
-                        .accessibilityAddTraits(r.path == picked.path ? .isSelected : [])
+            ViewThatFits(in: .horizontal) { rows(of: 3, picked); rows(of: 2, picked) }
+            details(picked)
+        }
+    }
+
+    private func rows(of n: Int, _ picked: Doc) -> some View {
+        VStack(spacing: 12) {
+            ForEach(Array(stride(from: 0, to: deadlines.count, by: n)), id: \.self) { i in
+                HStack(spacing: 8) {
+                    ForEach(0..<n, id: \.self) { k in
+                        if i + k < deadlines.count {
+                            let r = deadlines[i + k]
+                            Button { withAnimation(.snappy) { at = r.path } } label: { dial(r, on: r.path == picked.path) }
+                                .buttonStyle(RosterCardPress())
+                                .accessibilityLabel("\(r["title"].str), \(r.eventCountdown)")
+                                .accessibilityAddTraits(r.path == picked.path ? .isSelected : [])
+                        } else {
+                            Color.clear.frame(maxWidth: .infinity).frame(height: 1)   // keeps the last row in line
+                        }
+                    }
                 }
             }
-            details(picked)
         }
     }
 
@@ -425,9 +460,10 @@ struct DeadlineDials: View {
             HStack(spacing: 10) {
                 Image(systemName: ReminderTopic.icon(cat)).font(.system(size: 17, weight: .bold)).foregroundStyle(c).frame(width: 24)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(r["title"].str).font(.jagBody(13, weight: .bold)).foregroundStyle(Color.jagTitle).lineLimit(3).multilineTextAlignment(.leading)
-                    Text("\(ReminderTopic.short(cat)) · \(Dates.short(r["date"].str))").font(.jagBody(11.5)).foregroundStyle(Color.jagMute).lineLimit(1)
+                    Text(r["title"].str).font(.jagBody(13, weight: .bold)).foregroundStyle(Color.jagTitle).lineLimit(4)
+                    Text("\(Dates.short(r["date"].str)) · \(ReminderTopic.short(cat))").font(.jagBody(11.5)).foregroundStyle(Color.jagMute).lineLimit(2)
                 }
+                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 2)
                 Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(c)
             }

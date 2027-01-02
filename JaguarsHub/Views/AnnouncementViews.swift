@@ -139,7 +139,9 @@ struct AnnouncementsSection: View {
             }
             Button("Edit", systemImage: "pencil") { editing = d }
             Button("Delete", systemImage: "trash", role: .destructive) { deleting = d }
-        } label: { Image(systemName: "ellipsis.circle").font(.system(size: 18)).foregroundStyle(Color.jagMute) }
+        } label: {
+            Label("Edit this announcement", systemImage: "ellipsis.circle").labelStyle(.iconOnly).font(.system(size: 18)).foregroundStyle(Color.jagMute)
+        }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             .accessibilityLabel("Edit this announcement")
     }
