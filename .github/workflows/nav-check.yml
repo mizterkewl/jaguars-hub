@@ -28,9 +28,6 @@ jobs:
                   assert s.count(a) >= 1, (p, a)
                   s = s.replace(a, b, 1)
               open(p, 'w').write(s)
-          sub('JaguarsHub/Views/ScheduleViews.swift', [
-              ('    var openOrders: Int {', '    @State private var testEvent = false\n    var openOrders: Int {'),
-              ('        .jagPage("Home")\n', '        .navigationDestination(isPresented: $testEvent) { EventPage(path: "schedule/a") }\n        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("testEvent"))) { _ in testEvent = true }\n        .jagPage("Home")\n')])
           sub('JaguarsHub/App/RootView.swift', [
               ('        } detail: { detailStack }\n        #else', '''        } detail: { detailStack }
                   .task {
@@ -41,9 +38,11 @@ jobs:
                           if s == last { continue }
                           last = s
                           let what = s.components(separatedBy: " ").last ?? ""
-                          if what == "event" { NotificationCenter.default.post(name: Notification.Name("testEvent"), object: nil) }
+                          if what == "event" { nav.path.append(EventRef(path: "schedule/a")) }
+                          else if what == "player" { nav.path.append(PlayerRef(id: "a")) }
+                          else if what == "back" { nav.path.removeLast() }
                           else if what == "menu" { column = .sidebar }
-                          else if let to = Section(rawValue: what) { nav.go(to); column = .detail }
+                          else if let to = Section(rawValue: what) { nav.section = to; column = .detail }
                       }
                   }
                   #else''')])
@@ -53,6 +52,7 @@ jobs:
                   var d: [String: JSON] = [:]
                   d["schedule/a"] = ["type": "Tournament", "name": "Sample Winter Classic", "date": at(9), "start": "13:00", "end": "15:00", "location": "Sample Gym", "team": "16U", "opp": "", "site": "Away"]
                   d["schedule/b"] = ["type": "Practice", "date": at(3), "start": "18:00", "end": "20:00", "location": "Sample Gym", "team": "16U", "opp": "", "site": "Home"]
+                  d["players/a"] = ["name": "Sample Player", "team": "16U", "active": true, "jersey": "1", "pos": "G", "grad": "2029"]
                   d["news/a"] = ["title": "Sample story", "cat": "Jaguars", "body": "Made-up story.", "photo": "", "date": at(-1), "created": 1]
                   return d
               }()
@@ -79,7 +79,7 @@ jobs:
             xcrun simctl spawn "$D" launchctl list | grep -q "$ID" || { echo "::error::app not running at $K $1"; exit 1; }
             xcrun simctl io "$D" screenshot "/tmp/shots/$N-$(printf %02d $K)-$1.png"
           }
-          step home; step event; step games; step menu; step news; step home; step event; step home; step event; step menu; step home; step schedule; step roster
+          for x in home event games news home event home roster player roster player schedule event back menu news; do step $x; done
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'nav-${{ matrix.name }}', path: /tmp/shots, retention-days: 1 }
